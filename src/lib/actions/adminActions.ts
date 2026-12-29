@@ -456,6 +456,8 @@ export async function getAdminStocks() {
       totalSlots: s.totalSlots,
       cost: s.cost || 0,
       status: s.status,
+      archiveReason: s.archiveReason || null,
+      archivedAt: s.archivedAt ? s.archivedAt.toISOString() : null,
       registeredAt: s.registeredAt ? s.registeredAt.toISOString() : null,
       billingDate: s.billingDate ? s.billingDate.toISOString() : null,
       paymentMethod: s.paymentMethod || null,
@@ -713,8 +715,15 @@ export async function recycleStockAccountAction(stockId: string, newPassword: st
 
 export async function archiveStockAccountAction(
   stockId: string,
-  archived: boolean
-): Promise<{ success: boolean; error?: string; status?: string }> {
+  archived: boolean,
+  reason: 'BANNED' | 'EXPIRED' = 'EXPIRED'
+): Promise<{
+  success: boolean;
+  error?: string;
+  status?: string;
+  archiveReason?: string | null;
+  archivedAt?: string | null;
+}> {
   try {
     const admin = await requireAdmin();
 
@@ -727,11 +736,18 @@ export async function archiveStockAccountAction(
     }
 
     const nextStatus = archived ? 'ARCHIVED' : 'ACTIVE';
+    const nextReason = archived ? reason : null;
+    const nextArchivedAt = archived ? new Date() : null;
+    const reasonLabel = reason === 'BANNED' ? 'โดนปิด' : 'หมดอายุ';
 
     await prisma.$transaction(async (tx) => {
       await tx.accountStock.update({
         where: { id: stockId },
-        data: { status: nextStatus },
+        data: {
+          status: nextStatus,
+          archiveReason: nextReason,
+          archivedAt: nextArchivedAt,
+        },
       });
 
       if (archived) {
@@ -751,7 +767,9 @@ export async function archiveStockAccountAction(
         data: {
           userId: admin.id,
           action: archived ? 'ARCHIVE_STOCK' : 'UNARCHIVE_STOCK',
-          details: `แอดมิน ${admin.username} ${archived ? 'เก็บถาวร/ซ่อน' : 'กู้คืน'} บัญชีสต็อก ID: ${stockId} (ยอดขายและออเดอร์เก่าอยู่ครบ)`,
+          details: archived
+            ? `แอดมิน ${admin.username} จัดเก็บถาวรบัญชีสต็อก ID: ${stockId} (สาเหตุ: ${reasonLabel}, คิดต้นทุนเต็มเดือน)`
+            : `แอดมิน ${admin.username} กู้คืนบัญชีสต็อก ID: ${stockId}`,
         },
       });
     });
@@ -759,7 +777,12 @@ export async function archiveStockAccountAction(
     invalidateStoreCache();
     revalidatePath('/');
     revalidatePath('/admin');
-    return { success: true, status: nextStatus };
+    return {
+      success: true,
+      status: nextStatus,
+      archiveReason: nextReason,
+      archivedAt: nextArchivedAt ? nextArchivedAt.toISOString() : null,
+    };
   } catch (err: unknown) {
     console.error('archiveStockAccountAction error:', err);
     return {
@@ -838,7 +861,25 @@ export async function getAdminMonthlyReportAction(yearMonth?: string) {
   const endOfMonth = new Date(Date.UTC(nextMonthYear, nextMonthIdx, 1, 0, 0, 0, 0) - 7 * 60 * 60 * 1000);
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
 
-  const [dailyRows, productRows, stockCostRows] = await Promise.all([
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const toBangkokStartOfDayMs = (date: Date): number => {
+    const [yStr, mStr, dStr] = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Bangkok',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+      .format(date)
+      .split('-');
+    return (
+      Date.UTC(parseInt(yStr, 10), parseInt(mStr, 10) - 1, parseInt(dStr, 10), 0, 0, 0, 0) -
+      7 * 60 * 60 * 1000
+    );
+  };
+  const startOfTomorrowMs = toBangkokStartOfDayMs(now) + DAY_MS;
+  const effectiveMonthEndMs = Math.min(endOfMonth.getTime(), startOfTomorrowMs);
+
+  const [dailyRows, productRows, stockRows] = await Promise.all([
     prisma.$queryRaw<{ day: number; amount: number; orders: number }[]>`
       SELECT
         EXTRACT(DAY FROM ("purchasedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Bangkok'))::int as day,
@@ -865,14 +906,29 @@ export async function getAdminMonthlyReportAction(yearMonth?: string) {
       GROUP BY o."productId", p."name"
       ORDER BY amount DESC, orders DESC;
     `,
-    prisma.$queryRaw<{ total_cost: number; stock_count: number }[]>`
-      SELECT
-        COALESCE(SUM("cost"), 0)::float as total_cost,
-        COUNT(*)::int as stock_count
-      FROM "AccountStock"
-      WHERE COALESCE("registeredAt", "createdAt") >= ${startOfMonth}
-        AND COALESCE("registeredAt", "createdAt") < ${endOfMonth};
-    `,
+    prisma.accountStock.findMany({
+      where: {
+        OR: [
+          { cost: { gt: 0 } },
+          {
+            status: 'ARCHIVED',
+            archivedAt: {
+              gte: startOfMonth,
+              lt: endOfMonth,
+            },
+          },
+        ],
+      },
+      select: {
+        cost: true,
+        status: true,
+        archiveReason: true,
+        archivedAt: true,
+        registeredAt: true,
+        billingDate: true,
+        createdAt: true,
+      },
+    }),
   ]);
 
   const dailyMap = new Map(dailyRows.map((r) => [Number(r.day), r]));
@@ -892,8 +948,64 @@ export async function getAdminMonthlyReportAction(yearMonth?: string) {
 
   const revenue = daily.reduce((sum, d) => sum + d.amount, 0);
   const orders = daily.reduce((sum, d) => sum + d.orders, 0);
-  const stockCost = Number(stockCostRows[0]?.total_cost || 0);
-  const stockCount = Number(stockCostRows[0]?.stock_count || 0);
+
+  // Prorated actual cost: charge only the days each account was active inside this month
+  // (up to today if viewing the ongoing month). Full 30-day usage => full cost.
+  let proratedCostRaw = 0;
+  let fullCycleCostRaw = 0;
+  let activeCostStocksCount = 0;
+  let bannedCount = 0;
+  let expiredCount = 0;
+
+  for (const s of stockRows) {
+    // Count closed / expired accounts archived within this month
+    if (s.status === 'ARCHIVED' && s.archivedAt) {
+      const archivedMs = s.archivedAt.getTime();
+      if (archivedMs >= startOfMonth.getTime() && archivedMs < endOfMonth.getTime()) {
+        if (s.archiveReason === 'BANNED') {
+          bannedCount += 1;
+        } else {
+          expiredCount += 1;
+        }
+      }
+    }
+
+    const cost = Number(s.cost) || 0;
+    if (cost <= 0) continue;
+
+    const startDayMs = toBangkokStartOfDayMs(s.registeredAt || s.createdAt);
+    const rawEndMs = s.billingDate ? toBangkokStartOfDayMs(s.billingDate) : startDayMs + 30 * DAY_MS;
+    const endDayMs = rawEndMs > startDayMs ? rawEndMs : startDayMs + 30 * DAY_MS;
+
+    const cycleDays = Math.max(1, Math.round((endDayMs - startDayMs) / DAY_MS));
+    const dailyCost = cost / cycleDays;
+
+    if (startDayMs >= startOfMonth.getTime() && startDayMs < endOfMonth.getTime()) {
+      fullCycleCostRaw += cost;
+    }
+
+    // Closed / archived accounts are charged the FULL monthly cost in the month they started
+    if (s.status === 'ARCHIVED') {
+      if (startDayMs >= startOfMonth.getTime() && startDayMs < endOfMonth.getTime()) {
+        proratedCostRaw += cost;
+        activeCostStocksCount += 1;
+      }
+      continue;
+    }
+
+    const overlapStart = Math.max(startDayMs, startOfMonth.getTime());
+    const overlapEnd = Math.min(endDayMs, effectiveMonthEndMs);
+    const usedDays = Math.max(0, Math.round((overlapEnd - overlapStart) / DAY_MS));
+
+    if (usedDays > 0) {
+      proratedCostRaw += usedDays * dailyCost;
+      activeCostStocksCount += 1;
+    }
+  }
+
+  const stockCost = Math.round(proratedCostRaw * 100) / 100;
+  const fullCycleCost = Math.round(fullCycleCostRaw * 100) / 100;
+  const stockCount = activeCostStocksCount;
 
   // Generate last 12 months options in Thailand timezone
   const [curYStr, curMStr] = currentYm.split('-');
@@ -923,8 +1035,11 @@ export async function getAdminMonthlyReportAction(yearMonth?: string) {
       revenue,
       orders,
       stockCost,
+      fullCycleCost,
       stockCount,
-      estimatedProfit: revenue - stockCost,
+      estimatedProfit: Math.round((revenue - stockCost) * 100) / 100,
+      bannedCount,
+      expiredCount,
     },
   };
 }

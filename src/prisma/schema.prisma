@@ -86,6 +86,8 @@ model AccountStock {
   totalSlots        Int                  @default(1)
   cost              Float                @default(0.0) // ต้นทุนบัญชีที่แอดมินจดไว้
   status            String               @default("ACTIVE") // ACTIVE, FULL, SERVICING, ARCHIVED
+  archiveReason     String?              // BANNED (โดนปิด), EXPIRED (หมดอายุ)
+  archivedAt        DateTime?            // วันที่กดจัดเก็บถาวร / โดนปิด / หมดอายุ
   registeredAt      DateTime?            // วันที่สมัครใช้งานแอพ
   billingDate       DateTime?            // วันที่แอพตัดรอบบิล / วันหมดอายุของแอพจริง
   paymentMethod     String?              // เช่น TrueMoney Wallet, บัตรเดบิต KBank, AIS Billing

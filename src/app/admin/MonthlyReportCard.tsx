@@ -28,8 +28,11 @@ interface MonthlyReportData {
     revenue: number;
     orders: number;
     stockCost: number;
+    fullCycleCost?: number;
     stockCount: number;
     estimatedProfit: number;
+    bannedCount?: number;
+    expiredCount?: number;
   };
 }
 
@@ -128,23 +131,40 @@ export function MonthlyReportCard() {
             </div>
             <div className="p-4 rounded-2xl bg-[#FAF4EC] border border-[#E8DCCF]">
               <p className="text-[11px] font-bold text-[#8D6E63]">
-                ต้นทุนสต็อก ({report.totals.stockCount} แอค)
+                ต้นทุนตามวันที่ใช้ ({report.totals.stockCount} แอค)
               </p>
               <p className="text-lg sm:text-xl font-black text-[#7C5C49] mt-0.5">
-                {report.totals.stockCost.toLocaleString()} ฿
+                {report.totals.stockCost.toLocaleString('th-TH', { maximumFractionDigits: 2 })} ฿
               </p>
+              {report.totals.fullCycleCost !== undefined && report.totals.fullCycleCost > 0 && (
+                <p className="text-[10px] text-[#9A8479] mt-0.5">
+                  ทุนเต็มรอบที่เปิดเดือนนี้: {report.totals.fullCycleCost.toLocaleString()} ฿
+                </p>
+              )}
             </div>
             <div className="p-4 rounded-2xl bg-[#FFF5F0] border border-[#F0C8BC]">
-              <p className="text-[11px] font-bold text-[#9A5B47]">กำไรสุทธิ (โดยประมาณ)</p>
+              <p className="text-[11px] font-bold text-[#9A5B47]">กำไรสุทธิ (ตามจริง)</p>
               <p
                 className={`text-lg sm:text-xl font-black mt-0.5 ${
                   report.totals.estimatedProfit >= 0 ? 'text-[#4B6B58]' : 'text-[#A44D3D]'
                 }`}
               >
                 {report.totals.estimatedProfit >= 0 ? '+' : ''}
-                {report.totals.estimatedProfit.toLocaleString()} ฿
+                {report.totals.estimatedProfit.toLocaleString('th-TH', { maximumFractionDigits: 2 })} ฿
               </p>
             </div>
+          </div>
+
+          {/* Monthly Archived Accounts Summary (Banned vs Expired) */}
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFF1F2] border border-[#FECDD3] text-[#BE123C] font-bold">
+              <span>แอคโดนปิดเดือนนี้:</span>
+              <span>{(report.totals.bannedCount ?? 0).toLocaleString()} แอค</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FAF4EC] border border-[#E8DCCF] text-[#7C5C49] font-bold">
+              <span>แอคหมดอายุเดือนนี้:</span>
+              <span>{(report.totals.expiredCount ?? 0).toLocaleString()} แอค</span>
+            </span>
           </div>
 
           {/* Interactive Daily Bar Chart */}

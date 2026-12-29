@@ -314,6 +314,10 @@ export function AdminClient({
   const [recycleNewPassword, setRecycleNewPassword] = useState<string>('');
   const [recycleLoading, setRecycleLoading] = useState(false);
 
+  const [archiveModalStock, setArchiveModalStock] = useState<any | null>(null);
+  const [archiveReason, setArchiveReason] = useState<'BANNED' | 'EXPIRED'>('BANNED');
+  const [archiveLoading, setArchiveLoading] = useState(false);
+
   const todayStr = new Date().toISOString().slice(0, 10);
   const nextMonthStr = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
@@ -835,25 +839,58 @@ export function AdminClient({
     }
   };
 
+  const handleOpenArchiveModal = (stock: any) => {
+    setArchiveModalStock(stock);
+    setArchiveReason('BANNED');
+  };
+
+  const handleConfirmArchiveStock = async () => {
+    if (!archiveModalStock) return;
+    setArchiveLoading(true);
+    const res = await archiveStockAccountAction(archiveModalStock.id, true, archiveReason);
+    setArchiveLoading(false);
+    if (res.success) {
+      const targetId = archiveModalStock.id;
+      setStocks(
+        stocks.map((s) =>
+          s.id === targetId
+            ? {
+                ...s,
+                status: 'ARCHIVED',
+                archiveReason: res.archiveReason || archiveReason,
+                archivedAt: res.archivedAt || new Date().toISOString(),
+                slots: s.slots.map((sl: any) =>
+                  sl.status === 'AVAILABLE' ? { ...sl, status: 'LOCKED' } : sl
+                ),
+              }
+            : s
+        )
+      );
+      setArchiveModalStock(null);
+    } else {
+      alert(res.error || 'จัดเก็บถาวรไม่สำเร็จ');
+    }
+  };
+
   const handleArchiveStock = async (stockId: string, email: string, archived: boolean) => {
-    const msg = archived
-      ? `ต้องการเก็บถาวร/ซ่อนบัญชี "${email}" หรือไม่?\n\nข้อดี: ยอดขายและออเดอร์เก่าทั้งหมดจะยังอยู่ครบ ไม่หายไปไหน และลูกค้าจะไม่สามารถกดซื้อช่องว่างในบัญชีนี้ได้อีก`
-      : `ต้องการกู้คืนบัญชี "${email}" กลับมาแสดงในคลังสต็อกปกติหรือไม่?`;
-    if (!confirm(msg)) return;
-    const res = await archiveStockAccountAction(stockId, archived);
+    if (archived) {
+      const found = stocks.find((s) => s.id === stockId);
+      if (found) handleOpenArchiveModal(found);
+      return;
+    }
+    if (!confirm(`ต้องการกู้คืนบัญชี "${email}" กลับมาแสดงในคลังสต็อกปกติหรือไม่?`)) return;
+    const res = await archiveStockAccountAction(stockId, false);
     if (res.success) {
       setStocks(
         stocks.map((s) =>
           s.id === stockId
             ? {
                 ...s,
-                status: archived ? 'ARCHIVED' : 'ACTIVE',
+                status: 'ACTIVE',
+                archiveReason: null,
+                archivedAt: null,
                 slots: s.slots.map((sl: any) =>
-                  archived && sl.status === 'AVAILABLE'
-                    ? { ...sl, status: 'LOCKED' }
-                    : !archived && sl.status === 'LOCKED'
-                      ? { ...sl, status: 'AVAILABLE' }
-                      : sl
+                  sl.status === 'LOCKED' ? { ...sl, status: 'AVAILABLE' } : sl
                 ),
               }
             : s
@@ -1805,10 +1842,10 @@ export function AdminClient({
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleArchiveStock(ds.id, ds.email, true)}
+                            onClick={() => handleOpenArchiveModal(ds)}
                             className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#FAF4EC] text-[#7D6659] border border-[#E8DCCF] hover:bg-[#F2E9DF] cursor-pointer"
                           >
-                            เก็บถาวร
+                            โดนปิด / หมดอายุ
                           </button>
                         </div>
                       </div>
@@ -2026,15 +2063,19 @@ export function AdminClient({
 
                       <button
                         type="button"
-                        onClick={() => handleArchiveStock(stock.id, stock.email, stock.status !== 'ARCHIVED')}
+                        onClick={() =>
+                          stock.status === 'ARCHIVED'
+                            ? handleArchiveStock(stock.id, stock.email, false)
+                            : handleOpenArchiveModal(stock)
+                        }
                         className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-[#FAF4EC] text-[#6D4C41] border border-[#E8DCCF] hover:bg-[#F2E9DF] transition-colors cursor-pointer"
                         title={
                           stock.status === 'ARCHIVED'
                             ? 'กู้คืนบัญชีนี้กลับเข้าคลังปกติ'
-                            : 'ซ่อนบัญชีที่หมดอายุ/โดนปิด โดยเก็บยอดขายและออเดอร์เก่าไว้ครบ'
+                            : 'ทำเครื่องหมายโดนปิดหรือหมดอายุ แล้วจัดเก็บถาวร'
                         }
                       >
-                        <span>{stock.status === 'ARCHIVED' ? 'กู้คืน' : 'เก็บถาวร/ซ่อน'}</span>
+                        <span>{stock.status === 'ARCHIVED' ? 'กู้คืน' : 'โดนปิด / หมดอายุ'}</span>
                       </button>
 
                       <button
@@ -2050,6 +2091,26 @@ export function AdminClient({
 
                   {/* App Subscription & Billing Info Bar */}
                   <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                    {stock.status === 'ARCHIVED' && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-bold ${
+                          stock.archiveReason === 'BANNED'
+                            ? 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]'
+                            : 'bg-[#FAF4EC] text-[#7C5C49] border-[#E8DCCF]'
+                        }`}
+                      >
+                        <span>
+                          {stock.archiveReason === 'BANNED' ? 'โดนปิด' : 'หมดอายุ'}
+                          {stock.archivedAt
+                            ? ` (${new Date(stock.archivedAt).toLocaleDateString('th-TH', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              })})`
+                            : ''}
+                        </span>
+                      </span>
+                    )}
                     {Number(stock.cost || 0) > 0 && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF4EC] text-[#6D4C41] border border-[#E8DCCF] font-bold">
                         <span>ต้นทุน: {Number(stock.cost).toLocaleString()} ฿</span>
@@ -3311,6 +3372,76 @@ export function AdminClient({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* MODAL: ARCHIVE STOCK (BANNED / EXPIRED) */}
+      {archiveModalStock && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#5D4037]/30 backdrop-blur-xs"
+          onClick={() => !archiveLoading && setArchiveModalStock(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-[#FFFDF9] border border-[#E8DCCF] rounded-[2rem] p-6 space-y-5"
+          >
+            <div className="text-center space-y-1.5">
+              <h3 className="text-lg font-black text-[#5D4037]">จัดเก็บถาวรหรือไม่</h3>
+              <p className="text-xs text-[#8D6E63] leading-relaxed">
+                แอคที่หมดอายุหรือโดนปิดจะคิดต้นทุนเต็มเดือน
+              </p>
+              <p className="text-[11px] font-mono text-[#6D4C41] bg-[#FAF4EC] border border-[#E8DCCF] rounded-full px-3 py-1 inline-block max-w-full truncate">
+                {archiveModalStock.email}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-[11px] font-bold text-[#8D6E63] text-center">เลือกสาเหตุเพื่อบันทึกสถิติเดือนนี้</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setArchiveReason('BANNED')}
+                  className={`py-2.5 rounded-2xl text-xs font-bold border transition-colors cursor-pointer ${
+                    archiveReason === 'BANNED'
+                      ? 'bg-[#FFF1F2] text-[#BE123C] border-[#FDA4AF]'
+                      : 'bg-white text-[#8D6E63] border-[#E8DCCF] hover:bg-[#FAF4EC]'
+                  }`}
+                >
+                  โดนปิด
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArchiveReason('EXPIRED')}
+                  className={`py-2.5 rounded-2xl text-xs font-bold border transition-colors cursor-pointer ${
+                    archiveReason === 'EXPIRED'
+                      ? 'bg-[#FAF4EC] text-[#5D4037] border-[#D7BFA8]'
+                      : 'bg-white text-[#8D6E63] border-[#E8DCCF] hover:bg-[#FAF4EC]'
+                  }`}
+                >
+                  หมดอายุ
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={archiveLoading}
+                onClick={() => setArchiveModalStock(null)}
+                className="flex-1 py-2.5 rounded-full text-xs font-bold bg-white text-[#6D4C41] border border-[#E8DCCF] hover:bg-[#FAF4EC] cursor-pointer disabled:opacity-60"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={archiveLoading}
+                onClick={handleConfirmArchiveStock}
+                className="flex-1 py-2.5 rounded-full text-xs font-bold bg-[#FFF0EB] hover:bg-[#FFE4DA] text-[#8A5040] border border-[#EDC2B4] cursor-pointer disabled:opacity-60"
+              >
+                {archiveLoading ? 'กำลังจัดเก็บ...' : 'จัดเก็บถาวร'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
