@@ -18,15 +18,50 @@ import { playBubblePop } from '@/lib/soundEffects';
 import { getActiveMusicTracks } from '@/lib/actions/adminActions';
 import { isYouTubeUrl, extractYouTubeVideoId } from '@/lib/youtube';
 
+interface YTPlayerInstance {
+  loadVideoById?: (videoId: string) => void;
+  cueVideoById?: (videoId: string) => void;
+  playVideo?: () => void;
+  pauseVideo?: () => void;
+  setVolume?: (volume: number) => void;
+  mute?: () => void;
+  unMute?: () => void;
+}
+
+interface YTEvent {
+  target: YTPlayerInstance;
+  data: number;
+}
+
+interface TrackItem {
+  title: string;
+  artist?: string;
+  url: string;
+}
+
 declare global {
   interface Window {
-    YT: any;
-    onYouTubeIframeAPIReady: () => void;
+    YT?: {
+      Player?: new (
+        elementId: string,
+        config: {
+          height: string;
+          width: string;
+          videoId: string;
+          playerVars: Record<string, string | number>;
+          events: {
+            onReady: (event: YTEvent) => void;
+            onStateChange: (event: YTEvent) => void;
+            onError: (event: YTEvent) => void;
+          };
+        }
+      ) => YTPlayerInstance;
+    };
+    onYouTubeIframeAPIReady?: () => void;
   }
 }
 
-// High-availability cozy cafe acoustic lofi tracks (fallback)
-const DEFAULT_PLAYLIST = [
+const DEFAULT_PLAYLIST: TrackItem[] = [
   {
     title: 'Warm Cinnamon Bakery Lo-fi',
     artist: 'Miki Cafe Studio',
@@ -40,106 +75,167 @@ const DEFAULT_PLAYLIST = [
 ];
 
 export function BakeryMusicPlayer() {
-  const [playlist, setPlaylist] = useState<any[]>(DEFAULT_PLAYLIST);
+  const [playlist, setPlaylist] = useState<TrackItem[]>(DEFAULT_PLAYLIST);
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState(0.35);
   const [isMuted, setIsMuted] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [trackIndex, setTrackIndex] = useState(0);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const ytPlayerRef = useRef<any>(null);
+  const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const ytReadyRef = useRef<boolean>(false);
+  const ytInitStartedRef = useRef<boolean>(false);
+  const pendingPlayYtIdRef = useRef<string | null>(null);
+  const playlistRef = useRef<TrackItem[]>(DEFAULT_PLAYLIST);
+  const isMutedRef = useRef<boolean>(false);
+  const volumeRef = useRef<number>(0.35);
+  const isPlayingRef = useRef<boolean>(false);
+  const errorStreakRef = useRef<number>(0);
+
+  useEffect(() => {
+    playlistRef.current = playlist;
+  }, [playlist]);
+
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
+
+  useEffect(() => {
+    volumeRef.current = volume;
+  }, [volume]);
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
 
   // Load playlist from database
   useEffect(() => {
+    let cancelled = false;
     getActiveMusicTracks()
       .then((tracks) => {
-        if (tracks && tracks.length > 0) {
+        if (!cancelled && tracks && tracks.length > 0) {
           setPlaylist(tracks);
         }
       })
       .catch((err) => {
         console.debug('Failed to load dynamic tracks, using fallback', err);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const currentTrack = playlist[trackIndex % playlist.length] || DEFAULT_PLAYLIST[0];
   const isCurrentYT = isYouTubeUrl(currentTrack?.url);
   const currentYtId = extractYouTubeVideoId(currentTrack?.url);
 
-  // Initialize YouTube Iframe API (Only when current track is a YouTube URL)
+  // Initialize YouTube Iframe API whenever a YouTube track actually becomes active
   useEffect(() => {
-    if (typeof window === 'undefined' || !isCurrentYT) return;
+    if (typeof window === 'undefined' || !isCurrentYT || !currentYtId) return;
+    if (ytPlayerRef.current || ytInitStartedRef.current) return;
 
-    let pollInterval: any;
+    let pollInterval: ReturnType<typeof setInterval> | null = null;
+    ytInitStartedRef.current = true;
 
     const setupPlayer = () => {
-      if (window.YT && window.YT.Player && !ytPlayerRef.current) {
+      if (window.YT?.Player && !ytPlayerRef.current) {
         try {
           ytPlayerRef.current = new window.YT.Player('bakery-yt-player-iframe', {
-            height: '2',
-            width: '2',
-            videoId: currentYtId || 'jfKfPFiQCEY',
+            height: '200',
+            width: '200',
+            videoId: pendingPlayYtIdRef.current || currentYtId,
             playerVars: {
-              autoplay: 0,
+              autoplay: pendingPlayYtIdRef.current ? 1 : 0,
               controls: 0,
               disablekb: 1,
               fs: 0,
               modestbranding: 1,
               rel: 0,
               playsinline: 1,
+              origin: window.location.origin,
             },
             events: {
-              onReady: (event: any) => {
+              onReady: (event: YTEvent) => {
                 ytReadyRef.current = true;
-                if (isMuted) {
-                  event.target.mute();
+                if (isMutedRef.current) {
+                  event.target.mute?.();
                 } else {
-                  event.target.unMute();
-                  event.target.setVolume(volume * 100);
+                  event.target.unMute?.();
+                  event.target.setVolume?.(volumeRef.current * 100);
+                }
+                if (pendingPlayYtIdRef.current) {
+                  const idToPlay = pendingPlayYtIdRef.current;
+                  pendingPlayYtIdRef.current = null;
+                  event.target.loadVideoById?.(idToPlay);
+                  event.target.playVideo?.();
                 }
               },
-              onStateChange: (event: any) => {
-                // 0 = ENDED
+              onStateChange: (event: YTEvent) => {
+                const total = Math.max(1, playlistRef.current.length);
                 if (event.data === 0) {
-                  setTrackIndex((prev) => (prev + 1) % playlist.length);
+                  // ENDED
+                  errorStreakRef.current = 0;
+                  setTrackIndex((prev) => (prev + 1) % total);
                 } else if (event.data === 1) {
+                  // PLAYING
+                  errorStreakRef.current = 0;
+                  setStatusNotice(null);
                   setIsPlaying(true);
                 } else if (event.data === 2) {
+                  // PAUSED
                   setIsPlaying(false);
                 }
               },
-              onError: (err: any) => {
-                console.warn('YouTube Player notice, advancing track:', err);
-                setTrackIndex((prev) => (prev + 1) % playlist.length);
+              onError: (err: YTEvent) => {
+                console.warn('YouTube Player error code:', err.data);
+                errorStreakRef.current += 1;
+                const total = Math.max(1, playlistRef.current.length);
+                if (errorStreakRef.current >= total) {
+                  // Prevent infinite skip loop if all tracks forbid embedding
+                  errorStreakRef.current = 0;
+                  setIsPlaying(false);
+                  setStatusNotice('เพลงนี้ถูกจำกัดการเล่นนอก YouTube');
+                } else {
+                  setStatusNotice('ข้ามเพลงที่เล่นไม่ได้อัตโนมัติ');
+                  setTrackIndex((prev) => (prev + 1) % total);
+                }
               },
             },
           });
         } catch (e) {
+          ytInitStartedRef.current = false;
           console.debug('YouTube player init delayed', e);
         }
       }
     };
 
     if (!window.YT) {
-      const tag = document.createElement('script');
-      tag.src = 'https://www.youtube.com/iframe_api';
-      const firstScriptTag = document.getElementsByTagName('script')[0];
-      firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
+      const existingScript = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
+      if (!existingScript) {
+        const tag = document.createElement('script');
+        tag.src = 'https://www.youtube.com/iframe_api';
+        const firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
+      }
     }
 
-    pollInterval = setInterval(() => {
-      if (window.YT && window.YT.Player) {
-        setupPlayer();
-        clearInterval(pollInterval);
-      }
-    }, 250);
+    if (window.YT?.Player) {
+      setupPlayer();
+    } else {
+      pollInterval = setInterval(() => {
+        if (window.YT?.Player) {
+          setupPlayer();
+          if (pollInterval) clearInterval(pollInterval);
+        }
+      }, 200);
+    }
 
     return () => {
       if (pollInterval) clearInterval(pollInterval);
     };
-  }, []);
+  }, [isCurrentYT, currentYtId]);
 
   // Sync volume / mute across both players
   useEffect(() => {
@@ -147,7 +243,7 @@ export function BakeryMusicPlayer() {
     if (audioRef.current) {
       audioRef.current.volume = targetVol;
     }
-    if (ytPlayerRef.current && typeof ytPlayerRef.current.setVolume === 'function') {
+    if (ytPlayerRef.current && ytReadyRef.current) {
       try {
         if (isMuted) {
           ytPlayerRef.current.mute?.();
@@ -161,52 +257,52 @@ export function BakeryMusicPlayer() {
     }
   }, [volume, isMuted]);
 
-  // Handle track index change
+  // Handle track index / playlist changes
   useEffect(() => {
     if (!currentTrack) return;
 
     if (isCurrentYT && currentYtId) {
-      // Pause HTML audio
       if (audioRef.current) {
         audioRef.current.pause();
       }
-      // Load YouTube video
-      if (ytPlayerRef.current && typeof ytPlayerRef.current.loadVideoById === 'function') {
+      if (ytPlayerRef.current && ytReadyRef.current) {
         try {
-          if (isPlaying) {
-            ytPlayerRef.current.loadVideoById(currentYtId);
-            ytPlayerRef.current.playVideo();
+          if (isPlayingRef.current) {
+            ytPlayerRef.current.loadVideoById?.(currentYtId);
+            ytPlayerRef.current.playVideo?.();
           } else {
-            ytPlayerRef.current.cueVideoById(currentYtId);
+            ytPlayerRef.current.cueVideoById?.(currentYtId);
           }
         } catch (err) {
           console.debug('YT load video error', err);
         }
+      } else if (isPlayingRef.current) {
+        pendingPlayYtIdRef.current = currentYtId;
       }
     } else {
-      // Pause YouTube player
-      if (ytPlayerRef.current && typeof ytPlayerRef.current.pauseVideo === 'function') {
+      if (ytPlayerRef.current && ytReadyRef.current) {
         try {
-          ytPlayerRef.current.pauseVideo();
+          ytPlayerRef.current.pauseVideo?.();
         } catch (err) {
           console.debug('YT pause error', err);
         }
       }
-      // Set & play HTML5 audio
       if (audioRef.current) {
         audioRef.current.src = currentTrack.url;
-        if (isPlaying) {
+        if (isPlayingRef.current) {
           audioRef.current.play().catch(console.debug);
         }
       }
     }
-  }, [trackIndex, playlist]);
+  }, [trackIndex, playlist, currentTrack, isCurrentYT, currentYtId]);
 
   const togglePlay = () => {
     playBubblePop(600);
+    setStatusNotice(null);
 
     if (isCurrentYT && currentYtId) {
       if (isPlaying) {
+        pendingPlayYtIdRef.current = null;
         try {
           ytPlayerRef.current?.pauseVideo?.();
         } catch (e) {
@@ -215,15 +311,22 @@ export function BakeryMusicPlayer() {
         setIsPlaying(false);
       } else {
         if (audioRef.current) audioRef.current.pause();
-        try {
-          if (ytPlayerRef.current?.loadVideoById) {
-            ytPlayerRef.current.loadVideoById(currentYtId);
+        errorStreakRef.current = 0;
+
+        if (ytPlayerRef.current && ytReadyRef.current) {
+          try {
+            ytPlayerRef.current.loadVideoById?.(currentYtId);
             ytPlayerRef.current.playVideo?.();
+            setIsPlaying(true);
+          } catch (e) {
+            console.debug(e);
           }
-        } catch (e) {
-          console.debug(e);
+        } else {
+          // Player is still booting up — queue auto-play immediately upon onReady
+          pendingPlayYtIdRef.current = currentYtId;
+          setStatusNotice('กำลังโหลดเพลงจาก YouTube...');
+          setIsPlaying(true);
         }
-        setIsPlaying(true);
       }
     } else {
       if (!audioRef.current) return;
@@ -243,6 +346,7 @@ export function BakeryMusicPlayer() {
           })
           .catch((err) => {
             console.debug('Audio play deferred', err);
+            setStatusNotice('ไม่สามารถเล่นไฟล์เสียงนี้ได้');
           });
       }
     }
@@ -254,11 +358,15 @@ export function BakeryMusicPlayer() {
 
   const handleNextTrack = () => {
     playBubblePop();
+    setStatusNotice(null);
+    errorStreakRef.current = 0;
     setTrackIndex((prev) => (prev + 1) % playlist.length);
   };
 
   const handlePrevTrack = () => {
     playBubblePop();
+    setStatusNotice(null);
+    errorStreakRef.current = 0;
     setTrackIndex((prev) => (prev - 1 + playlist.length) % playlist.length);
   };
 
@@ -273,15 +381,13 @@ export function BakeryMusicPlayer() {
         preload="none"
       />
 
-      {/* Hidden YouTube background audio iframe */}
+      {/* Off-screen YouTube background player (200x200 so browsers allow audio playback reliably) */}
       <div
-        className="fixed bottom-0 right-0 w-2 h-2 opacity-[0.001] pointer-events-none z-[-1] overflow-hidden"
+        className="fixed -left-[9999px] bottom-0 w-[200px] h-[200px] pointer-events-none"
         aria-hidden="true"
       >
         <div id="bakery-yt-player-iframe" />
       </div>
-
-
 
       {/* Expanded Control Box */}
       {isExpanded && (
@@ -315,6 +421,9 @@ export function BakeryMusicPlayer() {
                 )}
               </div>
               <p className="text-[10px] text-[#8D6E63]">{currentTrack.artist}</p>
+              {statusNotice && (
+                <p className="text-[10px] text-[#B6715C] font-medium mt-0.5">{statusNotice}</p>
+              )}
             </div>
             {playlist.length > 1 && (
               <div className="flex items-center gap-1 flex-shrink-0">
