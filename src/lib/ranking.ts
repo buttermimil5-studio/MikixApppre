@@ -6,6 +6,7 @@ export interface RankTier {
   minOrders: number;
   maxOrders: number | null; // null = no upper limit
   rangeLabel: string;
+  rewardCredit: number; // Credit gift unlocked on reaching this rank within the active quarter
   imagePath: string;
   description: string;
   bgClass: string;
@@ -14,6 +15,17 @@ export interface RankTier {
   ringClass: string;
   barGradientClass: string;
   badgeClass: string;
+}
+
+/**
+ * Rank-up credit rewards launch on 1 Jan 2027 00:00 Asia/Bangkok (Q1 2027).
+ * Unclaimed rewards from past quarters cannot be claimed retroactively.
+ */
+export const RANK_REWARD_START_ISO = '2026-12-31T17:00:00.000Z';
+export const RANK_REWARD_START_LABEL = '1 ม.ค. 2570';
+
+export function isRankRewardActive(now: Date = new Date()): boolean {
+  return now.getTime() >= new Date(RANK_REWARD_START_ISO).getTime();
 }
 
 export const RANK_TIERS: RankTier[] = [
@@ -25,6 +37,7 @@ export const RANK_TIERS: RankTier[] = [
     minOrders: 0,
     maxOrders: 9,
     rangeLabel: '0–9 ออเดอร์',
+    rewardCredit: 0,
     imagePath: '/ranks/rank-1.png',
     description: 'จุดเริ่มต้นของทุกตัวแทนเมื่อเปิดไตรมาสใหม่',
     bgClass: 'bg-[#FAF6F0]',
@@ -37,11 +50,12 @@ export const RANK_TIERS: RankTier[] = [
   {
     level: 2,
     id: 'kneader',
-    name: 'ระดับแมวฝึกหัดนวดแป้ง',
-    shortName: 'แมวฝึกหัดนวดแป้ง',
+    name: 'ระดับแมวนวดแป้ง',
+    shortName: 'แมวนวดแป้ง',
     minOrders: 10,
-    maxOrders: 29,
-    rangeLabel: '10–29 ออเดอร์',
+    maxOrders: 49,
+    rangeLabel: '10–49 ออเดอร์',
+    rewardCredit: 5,
     imagePath: '/ranks/rank-2.png',
     description: 'เริ่มปั้นออเดอร์ได้สม่ำเสมอ',
     bgClass: 'bg-[#F6EFE6]',
@@ -56,9 +70,10 @@ export const RANK_TIERS: RankTier[] = [
     id: 'sous_chef',
     name: 'ระดับแมวผู้ช่วยเชฟ',
     shortName: 'แมวผู้ช่วยเชฟ',
-    minOrders: 30,
-    maxOrders: 59,
-    rangeLabel: '30–59 ออเดอร์',
+    minOrders: 50,
+    maxOrders: 99,
+    rangeLabel: '50–99 ออเดอร์',
+    rewardCredit: 10,
     imagePath: '/ranks/rank-3.png',
     description: 'มือขวาประจำร้าน ช่วยปั้นยอดขายอย่างต่อเนื่อง',
     bgClass: 'bg-[#FFF3ED]',
@@ -73,9 +88,10 @@ export const RANK_TIERS: RankTier[] = [
     id: 'baker',
     name: 'ระดับแมวเชฟขนมปัง',
     shortName: 'แมวเชฟขนมปัง',
-    minOrders: 60,
-    maxOrders: 99,
-    rangeLabel: '60–99 ออเดอร์',
+    minOrders: 100,
+    maxOrders: 199,
+    rangeLabel: '100–199 ออเดอร์',
+    rewardCredit: 15,
     imagePath: '/ranks/rank-4.png',
     description: 'ตัวแทนสายขยัน ออกออเดอร์คล่องมือ',
     bgClass: 'bg-[#FCF4E6]',
@@ -90,9 +106,10 @@ export const RANK_TIERS: RankTier[] = [
     id: 'oven_head',
     name: 'ระดับหัวหน้าเตาอบ',
     shortName: 'หัวหน้าเตาอบ',
-    minOrders: 100,
-    maxOrders: 199,
-    rangeLabel: '100–199 ออเดอร์',
+    minOrders: 200,
+    maxOrders: 399,
+    rangeLabel: '200–399 ออเดอร์',
+    rewardCredit: 20,
     imagePath: '/ranks/rank-5.png',
     description: 'ตัวท็อปประจำเตาอบ ยอดขายแรงสม่ำเสมอ',
     bgClass: 'bg-[#FDF1F2]',
@@ -107,9 +124,10 @@ export const RANK_TIERS: RankTier[] = [
     id: 'golden_master',
     name: 'ระดับมาสเตอร์เชฟเหมียว',
     shortName: 'มาสเตอร์เชฟเหมียว',
-    minOrders: 200,
+    minOrders: 400,
     maxOrders: null,
-    rangeLabel: '200+ ออเดอร์',
+    rangeLabel: '400+ ออเดอร์',
+    rewardCredit: 50,
     imagePath: '/ranks/rank-6.png',
     description: 'ระดับสูงสุดประจำไตรมาส ตำนานแห่งร้าน Miki',
     bgClass: 'bg-[#FAF2E1]',

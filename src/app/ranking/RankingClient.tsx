@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   RANK_TIERS,
   RankTier,
@@ -15,13 +16,18 @@ import {
   type EarnedBadgeDTO,
   type QuestProgressDTO,
 } from '@/lib/actions/badgeActions';
-import type { OpenedGiftKeepsakeDTO } from '@/lib/actions/giftActions';
+import {
+  claimRankRewardAction,
+  type OpenedGiftKeepsakeDTO,
+  type RankRewardStatusDTO,
+} from '@/lib/actions/giftActions';
 import {
   getQuestTypeLabel,
   getQuestUnit,
 } from '@/lib/badges';
 import { BadgeShelf, BadgeIconArtwork } from '@/components/BadgeShelf';
-import { CozyGiftBoxSvg } from '@/components/GiftBoxModal';
+import { CozyGiftBoxSvg, CafeConfettiBurst } from '@/components/GiftBoxModal';
+import { playGiftOpenSound } from '@/lib/soundEffects';
 import {
   WheatStalkIcon,
   BaguetteIcon,
@@ -41,6 +47,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  Gift,
 } from 'lucide-react';
 
 interface RankingClientProps {
@@ -60,6 +67,7 @@ interface RankingClientProps {
   initialMyBadges: EarnedBadgeDTO[];
   initialMyQuests: QuestProgressDTO[];
   initialMyOpenedGifts: OpenedGiftKeepsakeDTO[];
+  initialRankRewardStatus: RankRewardStatusDTO;
   currentUser: {
     id: string;
     profileName: string;
@@ -258,18 +266,30 @@ export function RankingClient({
   initialMyBadges,
   initialMyQuests,
   initialMyOpenedGifts,
+  initialRankRewardStatus,
   currentUser,
   myRank,
   myOrderCount,
   myIsInTop10,
 }: RankingClientProps) {
+  const router = useRouter();
   const [step, setStep] = useState<'ranks' | 'leaderboard' | 'shelf'>(initialStep);
   const [myBadges, setMyBadges] = useState<EarnedBadgeDTO[]>(initialMyBadges);
   const [myQuests, setMyQuests] = useState<QuestProgressDTO[]>(initialMyQuests);
+  const [openedGifts, setOpenedGifts] = useState<OpenedGiftKeepsakeDTO[]>(initialMyOpenedGifts);
+  const [claimedRankLevels, setClaimedRankLevels] = useState<number[]>(
+    initialRankRewardStatus.claimedLevels
+  );
+  const [claimingRankLevel, setClaimingRankLevel] = useState<number | null>(null);
+  const [rankRewardNotice, setRankRewardNotice] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>(initialBadgeCounts);
   const [claimingQuestId, setClaimingQuestId] = useState<string | null>(null);
   const [questNotice, setQuestNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [selectedGift, setSelectedGift] = useState<OpenedGiftKeepsakeDTO | null>(null);
+  const [giftBurstKey, setGiftBurstKey] = useState(0);
 
   // Peek at another Top 10% agent's 3-tier badge shelf modal
   const [peekAgent, setPeekAgent] = useState<RankedAgentEntry | null>(null);
@@ -397,6 +417,48 @@ export function RankingClient({
     }
     return gift.itemName || 'ของขวัญพิเศษจากทางร้าน';
   };
+
+  const handleClaimRankReward = async (tier: RankTier) => {
+    setClaimingRankLevel(tier.level);
+    setRankRewardNotice(null);
+    try {
+      const res = await claimRankRewardAction(tier.level);
+      if (res.success && res.gift) {
+        playGiftOpenSound();
+        setClaimedRankLevels((prev) =>
+          prev.includes(tier.level) ? prev : [...prev, tier.level]
+        );
+        setOpenedGifts((prev) => [res.gift!, ...prev]);
+        setSelectedGift(res.gift);
+        setGiftBurstKey((prev) => prev + 1);
+        setRankRewardNotice({
+          type: 'success',
+          text: `รับของขวัญเลื่อนแรงค์ "${tier.shortName}" +${tier.rewardCredit} เครดิตเรียบร้อยแล้ว`,
+        });
+        router.refresh();
+      } else {
+        setRankRewardNotice({
+          type: 'error',
+          text: res.error || 'ไม่สามารถรับของขวัญได้ในขณะนี้',
+        });
+      }
+    } catch {
+      setRankRewardNotice({
+        type: 'error',
+        text: 'เกิดข้อผิดพลาดในการรับของขวัญเลื่อนแรงค์',
+      });
+    } finally {
+      setClaimingRankLevel(null);
+    }
+  };
+
+  const rewardTiers = RANK_TIERS.filter((t) => t.rewardCredit > 0);
+  const claimableRankCount =
+    !isAdmin && initialRankRewardStatus.isProgramActive
+      ? rewardTiers.filter(
+          (t) => myOrderCount >= t.minOrders && !claimedRankLevels.includes(t.level)
+        ).length
+      : 0;
 
   const claimableCount = myQuests.filter((q) => q.canClaim).length;
 
@@ -585,13 +647,18 @@ export function RankingClient({
           <button
             type="button"
             onClick={() => setStep('ranks')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
               step === 'ranks'
                 ? 'bg-white text-[#5D4037] border border-[#E8DCCF]'
                 : 'text-[#8D6E63] hover:text-[#5D4037] border border-transparent'
             }`}
           >
-            แรงค์ของฉัน
+            <span>แรงค์ของฉัน</span>
+            {claimableRankCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-[#E5989B] text-white text-[9px] font-bold">
+                {claimableRankCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -750,6 +817,19 @@ export function RankingClient({
                         <p className="text-[10px] font-medium text-[#9A8479]">
                           {tier.rangeLabel}
                         </p>
+                        {tier.rewardCredit > 0 && (
+                          <span
+                            className={`inline-block mt-1 px-2 py-0.5 rounded-full border text-[9px] font-bold ${
+                              claimedRankLevels.includes(tier.level)
+                                ? 'bg-[#E5EFE8] border-[#CFE0D4] text-[#4B6B58]'
+                                : 'bg-[#FFF3ED] border-[#F3CBC0] text-[#9A5B47]'
+                            }`}
+                          >
+                            {claimedRankLevels.includes(tier.level)
+                              ? `รับแล้ว +${tier.rewardCredit} ฿`
+                              : `+${tier.rewardCredit} เครดิต`}
+                          </span>
+                        )}
                       </div>
                     </div>
                   );
@@ -798,6 +878,124 @@ export function RankingClient({
             <div className="flex items-center justify-between text-[11px] font-medium text-[#9A8479]">
               <span>{progress.currentTier.shortName}</span>
               <span>{progress.isMaxRank ? 'สูงสุดแล้ว' : progress.nextTier?.shortName}</span>
+            </div>
+          </div>
+
+          {/* Rank-Up Credit Gift Rewards Card */}
+          <div className="p-5 sm:p-6 rounded-[1.5rem] bg-[#FFFDF9] border border-[#E8DCCF] space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#F2E9DF]">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <Gift className="w-4 h-4 text-[#C98A7A] flex-shrink-0" />
+                  <h3 className="text-sm sm:text-base font-bold text-[#5D4037]">
+                    ของขวัญเครดิตเมื่อเลื่อนแรงค์
+                  </h3>
+                </div>
+                <p className="text-[11px] text-[#9A8479]">
+                  รับได้เฉพาะภายในไตรมาสปัจจุบัน ({quarter.label}) • ไม่สามารถกดรับย้อนหลังได้
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-[#FAF2E1] border border-[#E4CDA2] text-[10px] font-bold text-[#8F6E3D] whitespace-nowrap">
+                รวมสูงสุด 100 เครดิต / ไตรมาส
+              </span>
+            </div>
+
+            {!initialRankRewardStatus.isProgramActive && (
+              <div className="px-4 py-2.5 rounded-2xl bg-[#FAF4EC] border border-[#E8DCCF] text-xs font-medium text-[#7D6659]">
+                เริ่มกดรับของขวัญเครดิตจากการเลื่อนแรงค์ได้ตั้งแต่วันที่{' '}
+                <span className="font-bold text-[#5D4037]">
+                  {initialRankRewardStatus.startsAtLabel} (Q1 2027)
+                </span>{' '}
+                เป็นต้นไป (ไม่สามารถรับย้อนหลังได้)
+              </div>
+            )}
+
+            {rankRewardNotice && (
+              <div
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold border ${
+                  rankRewardNotice.type === 'success'
+                    ? 'bg-[#EEF5F0] text-[#4B6B58] border-[#CFE0D4]'
+                    : 'bg-[#FFF0EB] text-[#A44D3D] border-[#F3CBC0]'
+                }`}
+              >
+                {rankRewardNotice.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                )}
+                <span>{rankRewardNotice.text}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              {rewardTiers.map((tier) => {
+                const isClaimed = claimedRankLevels.includes(tier.level);
+                const isUnlocked = myOrderCount >= tier.minOrders;
+                const canClaim =
+                  !isAdmin &&
+                  initialRankRewardStatus.isProgramActive &&
+                  isUnlocked &&
+                  !isClaimed;
+                const ordersLeft = Math.max(0, tier.minOrders - myOrderCount);
+
+                return (
+                  <div
+                    key={tier.id}
+                    className={`rounded-2xl border p-3.5 flex flex-col justify-between gap-2.5 text-center ${
+                      isClaimed
+                        ? 'bg-[#F5F8F6] border-[#CFE0D4]'
+                        : canClaim
+                          ? 'bg-[#FFF5F0] border-[#EDC2B4]'
+                          : 'bg-white border-[#EFE6DC]'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-medium text-[#9A8479]">
+                        ครบ {tier.minOrders} ออเดอร์
+                      </p>
+                      <p className="text-xs font-bold text-[#5D4037] leading-snug">
+                        {tier.shortName}
+                      </p>
+                      <p className="text-base font-black text-[#9A5B47]">
+                        +{tier.rewardCredit} เครดิต
+                      </p>
+                    </div>
+
+                    <div>
+                      {isClaimed ? (
+                        <span className="w-full py-1.5 px-2.5 rounded-full bg-[#E5EFE8] border border-[#CFE0D4] text-[#4B6B58] text-[10px] font-bold inline-flex items-center justify-center gap-1">
+                          <Check className="w-3 h-3" />
+                          <span>รับแล้ว</span>
+                        </span>
+                      ) : !initialRankRewardStatus.isProgramActive ? (
+                        <span className="w-full py-1.5 px-2.5 rounded-full bg-[#FAF4EC] border border-[#E8DCCF] text-[#9A8479] text-[10px] font-bold inline-flex items-center justify-center">
+                          เริ่ม {initialRankRewardStatus.startsAtLabel}
+                        </span>
+                      ) : isAdmin ? (
+                        <span className="w-full py-1.5 px-2.5 rounded-full bg-[#FAF4EC] border border-[#E8DCCF] text-[#9A8479] text-[10px] font-bold inline-flex items-center justify-center">
+                          สำหรับตัวแทน
+                        </span>
+                      ) : canClaim ? (
+                        <button
+                          type="button"
+                          disabled={claimingRankLevel === tier.level}
+                          onClick={() => handleClaimRankReward(tier)}
+                          className="w-full py-1.5 px-2.5 rounded-full bg-[#FFF0EB] hover:bg-[#FFE2D6] border border-[#E9B5A4] text-[#8A5040] text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          <Gift className="w-3 h-3" />
+                          <span>
+                            {claimingRankLevel === tier.level ? 'กำลังรับ...' : 'รับของขวัญ'}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="w-full py-1.5 px-2.5 rounded-full bg-[#FAF8F5] border border-[#EFE6DC] text-[#9A8479] text-[10px] font-medium inline-flex items-center justify-center">
+                          อีก {ordersLeft.toLocaleString()} ออเดอร์
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -1188,26 +1386,29 @@ export function RankingClient({
                   เก็บไว้เปิดอ่านคำอวยพรและดูของขวัญย้อนหลังได้ตลอด
                 </p>
               </div>
-              {initialMyOpenedGifts.length > 0 && (
+              {openedGifts.length > 0 && (
                 <span className="px-3 py-1 rounded-full bg-[#FAF4EC] border border-[#E8DCCF] text-[11px] font-bold text-[#7D6659]">
-                  สะสมแล้ว {initialMyOpenedGifts.length} ใบ
+                  สะสมแล้ว {openedGifts.length} ใบ
                 </span>
               )}
             </div>
 
-            {initialMyOpenedGifts.length === 0 ? (
+            {openedGifts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#E8DCCF] bg-[#FFFDF9] p-6 text-center text-xs text-[#9A8479] leading-relaxed">
                 ยังไม่มีการ์ดของขวัญที่เปิดแล้ว เมื่อได้รับและเปิดกล่องของขวัญจากทางร้าน การ์ดจะถูกเก็บสะสมไว้ที่นี่ให้ดูซ้ำได้เสมอ
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {initialMyOpenedGifts.map((gift) => {
+                {openedGifts.map((gift) => {
                   const typeMeta = getGiftTypeMeta(gift.rewardType);
                   return (
                     <button
                       key={gift.id}
                       type="button"
-                      onClick={() => setSelectedGift(gift)}
+                      onClick={() => {
+                        setGiftBurstKey(0);
+                        setSelectedGift(gift);
+                      }}
                       className="group rounded-2xl border border-[#EFE3D7] hover:border-[#E5C8B8] bg-[#FFFDF8] hover:bg-[#FFF8F2] p-4 text-left flex flex-col gap-3 transition-colors cursor-pointer"
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -1348,6 +1549,7 @@ export function RankingClient({
               className="w-full max-w-md bg-[#FFFDF9] border border-[#E8DCCF] rounded-[2rem] p-3 relative"
             >
               <div className="relative rounded-[1.5rem] border border-[#F0E3D5] bg-[#FFFDF8] px-6 sm:px-7 py-7 text-center space-y-4 overflow-hidden">
+                <CafeConfettiBurst burstKey={giftBurstKey} />
                 <div className="absolute -left-3 -top-2 opacity-[0.14] pointer-events-none">
                   <WheatStalkIcon className="w-16 h-16" />
                 </div>

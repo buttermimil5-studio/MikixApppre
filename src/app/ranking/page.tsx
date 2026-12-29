@@ -5,7 +5,10 @@ import { getCurrentUser } from '@/lib/auth';
 import { getStoreSettingCached } from '@/lib/storeCache';
 import { getQuarterlyLeaderboardCached } from '@/lib/rankingData';
 import { getMyBadgesAndQuestsAction } from '@/lib/actions/badgeActions';
-import { getMyOpenedGiftsAction } from '@/lib/actions/giftActions';
+import {
+  getMyOpenedGiftsAction,
+  getMyRankRewardStatusAction,
+} from '@/lib/actions/giftActions';
 import { Navbar } from '@/components/Navbar';
 import { RankingClient } from './RankingClient';
 
@@ -35,7 +38,7 @@ export default async function RankingPage({
 
   const topUserIds = topEntries.map((e) => e.userId);
 
-  const [myShelfData, badgeCountGroups, myOpenedGifts] = await Promise.all([
+  const [myShelfData, badgeCountGroups, myOpenedGifts, rankRewardStatus] = await Promise.all([
     getMyBadgesAndQuestsAction().catch(() => ({
       success: true as const,
       badges: [],
@@ -51,6 +54,12 @@ export default async function RankingPage({
           .catch(() => [])
       : Promise.resolve([]),
     getMyOpenedGiftsAction().catch(() => []),
+    getMyRankRewardStatusAction().catch(() => ({
+      quarterLabel: leaderboard.quarter.label,
+      isProgramActive: false,
+      startsAtLabel: '1 ม.ค. 2570',
+      claimedLevels: [] as number[],
+    })),
   ]);
 
   const badgeCounts: Record<string, number> = {};
@@ -82,6 +91,7 @@ export default async function RankingPage({
           initialMyBadges={myShelfData.badges}
           initialMyQuests={myShelfData.quests}
           initialMyOpenedGifts={myOpenedGifts}
+          initialRankRewardStatus={rankRewardStatus}
           currentUser={{
             id: user.id,
             profileName: user.profileName || user.username,

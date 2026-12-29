@@ -4,7 +4,12 @@ import prisma from '@/lib/prisma';
 import { getCurrentUser, invalidateUserCache } from '@/lib/auth';
 import { decryptStockCredentials } from '@/lib/crypto';
 import { calculateSlotExpiry } from '@/lib/cutoff';
-import { getThailandQuarterInfo } from '@/lib/ranking';
+import {
+  getThailandQuarterInfo,
+  RANK_TIERS,
+  RANK_REWARD_START_LABEL,
+  isRankRewardActive,
+} from '@/lib/ranking';
 import { parseQuarterLabelRange } from '@/lib/badges';
 import { invalidateStoreCache } from '@/lib/storeCache';
 import { revalidatePath } from 'next/cache';
@@ -51,6 +56,13 @@ export interface OpenedGiftKeepsakeDTO {
   contactNote: string | null;
   openedAt: string;
   createdAt: string;
+}
+
+export interface RankRewardStatusDTO {
+  quarterLabel: string;
+  isProgramActive: boolean;
+  startsAtLabel: string;
+  claimedLevels: number[];
 }
 
 export interface OpenedGiftResultDTO {
@@ -162,6 +174,186 @@ export async function getMyOpenedGiftsAction(): Promise<OpenedGiftKeepsakeDTO[]>
       createdAt: g.createdAt.toISOString(),
     };
   });
+}
+
+/**
+ * Returns the current quarter's rank-up credit reward status for the logged-in user.
+ * Rewards launch on 1 Jan 2027 (Q1 2027) and cannot be claimed retroactively.
+ */
+export async function getMyRankRewardStatusAction(): Promise<RankRewardStatusDTO> {
+  const quarter = getThailandQuarterInfo();
+  const isProgramActive = isRankRewardActive();
+
+  if (!isProgramActive) {
+    return {
+      quarterLabel: quarter.label,
+      isProgramActive: false,
+      startsAtLabel: RANK_REWARD_START_LABEL,
+      claimedLevels: [],
+    };
+  }
+
+  const user = await getCurrentUser();
+  if (!user || user.role === 'ADMIN') {
+    return {
+      quarterLabel: quarter.label,
+      isProgramActive: true,
+      startsAtLabel: RANK_REWARD_START_LABEL,
+      claimedLevels: [],
+    };
+  }
+
+  const prefix = `RANK_REWARD:${quarter.label}:L`;
+  const claimed = await prisma.giftReward.findMany({
+    where: {
+      userId: user.id,
+      createdBy: { startsWith: prefix },
+    },
+    select: { createdBy: true },
+  });
+
+  const claimedLevels = claimed
+    .map((row) => {
+      const levelStr = (row.createdBy || '').slice(prefix.length);
+      return parseInt(levelStr, 10);
+    })
+    .filter((lvl) => Number.isFinite(lvl) && lvl >= 2);
+
+  return {
+    quarterLabel: quarter.label,
+    isProgramActive: true,
+    startsAtLabel: RANK_REWARD_START_LABEL,
+    claimedLevels,
+  };
+}
+
+/**
+ * Atomically claims a rank-up credit reward for the current active quarter only.
+ * Uses a Postgres transaction advisory lock for race-condition-proof idempotency
+ * and records the opened keepsake card in GiftReward so it appears in the collection.
+ */
+export async function claimRankRewardAction(level: number): Promise<{
+  success: boolean;
+  error?: string;
+  creditAmount?: number;
+  newBalance?: number;
+  gift?: OpenedGiftKeepsakeDTO;
+}> {
+  const user = await requireUser();
+
+  if (user.role === 'ADMIN') {
+    return { success: false, error: 'บัญชีผู้ดูแลระบบไม่สามารถรับของขวัญเลื่อนแรงค์ได้' };
+  }
+
+  if (!isRankRewardActive()) {
+    return {
+      success: false,
+      error: `เริ่มกดรับของขวัญเครดิตเมื่อเลื่อนแรงค์ได้ตั้งแต่ ${RANK_REWARD_START_LABEL} (Q1 2027) เป็นต้นไป`,
+    };
+  }
+
+  const tier = RANK_TIERS.find((t) => t.level === level);
+  if (!tier || tier.rewardCredit <= 0) {
+    return { success: false, error: 'ไม่พบของขวัญสำหรับแรงค์นี้' };
+  }
+
+  const quarter = getThailandQuarterInfo();
+  const orderCount = await prisma.order.count({
+    where: {
+      userId: user.id,
+      purchasedAt: { gte: quarter.startDate, lte: quarter.endDate },
+      status: { in: ['ACTIVE', 'EXPIRED'] },
+    },
+  });
+
+  if (orderCount < tier.minOrders) {
+    return {
+      success: false,
+      error: `ต้องสะสมครบ ${tier.minOrders.toLocaleString()} ออเดอร์ในไตรมาส ${quarter.label} ก่อนจึงจะรับของขวัญนี้ได้`,
+    };
+  }
+
+  const marker = `RANK_REWARD:${quarter.label}:L${tier.level}`;
+  const lockKey = `${user.id}:${marker}`;
+  const title = `ของขวัญเลื่อนแรงค์ ${tier.shortName} (${quarter.label})`;
+  const message = `ยินดีด้วยที่เลื่อนขึ้นสู่${tier.name} ประจำไตรมาส ${quarter.label} ขอให้ขายดีและมีความสุขตลอดไตรมาสนะคะ`;
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+
+      const existing = await tx.giftReward.findFirst({
+        where: { userId: user.id, createdBy: marker },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new Error('ALREADY_CLAIMED');
+      }
+
+      const now = new Date();
+      const createdGift = await tx.giftReward.create({
+        data: {
+          userId: user.id,
+          title,
+          message,
+          rewardType: 'CREDIT',
+          creditAmount: tier.rewardCredit,
+          status: 'OPENED',
+          openedAt: now,
+          createdBy: marker,
+        },
+      });
+
+      const updatedUser = await tx.user.update({
+        where: { id: user.id },
+        data: { creditBalance: { increment: tier.rewardCredit } },
+        select: { creditBalance: true },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: 'RANK_REWARD_CLAIM',
+          details: `@${user.username} รับของขวัญเลื่อนแรงค์ ${tier.name} (${quarter.label}) +${tier.rewardCredit} เครดิต`,
+        },
+      });
+
+      return { createdGift, newBalance: updatedUser.creditBalance };
+    });
+
+    invalidateUserCache(user.id);
+    revalidatePath('/');
+    revalidatePath('/ranking');
+    revalidatePath('/profile');
+
+    const giftDto: OpenedGiftKeepsakeDTO = {
+      id: result.createdGift.id,
+      title: result.createdGift.title,
+      message: result.createdGift.message,
+      rewardType: 'CREDIT',
+      creditAmount: tier.rewardCredit,
+      productName: null,
+      orderNumber: null,
+      itemName: null,
+      contactUrl: null,
+      contactNote: null,
+      openedAt: (result.createdGift.openedAt || result.createdGift.createdAt).toISOString(),
+      createdAt: result.createdGift.createdAt.toISOString(),
+    };
+
+    return {
+      success: true,
+      creditAmount: tier.rewardCredit,
+      newBalance: result.newBalance,
+      gift: giftDto,
+    };
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === 'ALREADY_CLAIMED') {
+      return { success: false, error: 'คุณได้รับของขวัญแรงค์นี้ในไตรมาสปัจจุบันไปแล้ว' };
+    }
+    console.error('claimRankRewardAction error:', err);
+    return { success: false, error: 'เกิดข้อผิดพลาดในการรับของขวัญเลื่อนแรงค์' };
+  }
 }
 
 /**
