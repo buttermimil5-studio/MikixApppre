@@ -53,3 +53,9 @@ prisma/*.db-journal
 preview*.png
 .edge_temp
 
+# AI tooling directories
+.agents/
+.claude/
+.cursor/
+.devin/
+
