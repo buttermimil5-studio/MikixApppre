@@ -76,7 +76,7 @@ export async function getMyPendingGiftsAction(): Promise<PendingGiftDTO[]> {
       createdAt: true,
     },
     orderBy: { createdAt: 'asc' },
-    take: 10,
+    take: 20,
   });
 
   return gifts.map((g) => ({

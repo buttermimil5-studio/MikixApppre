@@ -76,3 +76,78 @@ export function playBubblePop(freq: number = 520): void {
     console.debug('Audio playback error', err);
   }
 }
+
+/**
+ * Plays a gentle 2-note music-box chime when continuing from a greeting card.
+ */
+export function playGreetingChime(): void {
+  if (typeof window === 'undefined' || !isSoundEnabled()) return;
+
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const notes = [659.25, 987.77]; // E5 -> B5
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.11;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.14, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.6);
+    });
+  } catch (err) {
+    console.debug('Audio playback error', err);
+  }
+}
+
+/**
+ * Plays a warm cozy Japanese music-box arpeggio when opening a gift box.
+ * Respects the Navbar sound toggle automatically.
+ */
+export function playGiftOpenSound(): void {
+  if (typeof window === 'undefined' || !isSoundEnabled()) return;
+
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    // Soft C major music-box sparkle: C5 -> E5 -> G5 -> C6 -> E6
+    const notes = [
+      { freq: 523.25, offset: 0.0, vol: 0.14, dur: 0.45 },
+      { freq: 659.25, offset: 0.075, vol: 0.15, dur: 0.45 },
+      { freq: 783.99, offset: 0.15, vol: 0.16, dur: 0.55 },
+      { freq: 1046.5, offset: 0.23, vol: 0.18, dur: 0.85 },
+      { freq: 1318.51, offset: 0.31, vol: 0.12, dur: 0.9 },
+    ];
+
+    notes.forEach(({ freq, offset, vol, dur }) => {
+      const start = now + offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(vol, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.05);
+    });
+  } catch (err) {
+    console.debug('Audio playback error', err);
+  }
+}

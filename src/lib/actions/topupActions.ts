@@ -12,6 +12,7 @@ interface TopupResult {
   txNumber?: string;
   transRef?: string;
   newBalance?: number;
+  verifiedAmount?: number;
 }
 
 // Embedded Slip2Go Secret Key locked server-side
@@ -25,17 +26,19 @@ export async function submitTopupSlipAction(formData: FormData): Promise<TopupRe
       return { success: false, error: 'กรุณาเข้าสู่ระบบก่อนทำรายการ' };
     }
 
-    const amountStr = formData.get('amount') as string;
+    const amountStr = (formData.get('amount') as string)?.trim() || '';
     const slipFile = formData.get('slip') as File | null;
     const customTransRef = (formData.get('transRef') as string)?.trim();
 
-    const amount = parseFloat(amountStr);
-    if (isNaN(amount) || amount <= 0) {
-      return { success: false, error: 'จำนวนเงินไม่ถูกต้อง ต้องมากกว่า 0 บาท' };
-    }
+    const parsedInputAmount = parseFloat(amountStr);
+    let amount = !isNaN(parsedInputAmount) && parsedInputAmount > 0 ? parsedInputAmount : 0;
 
     if (!slipFile && !customTransRef) {
       return { success: false, error: 'กรุณาแนบภาพสลิปการโอนเงิน' };
+    }
+
+    if (!slipFile && amount <= 0) {
+      return { success: false, error: 'กรุณาระบุจำนวนเงินเมื่อไม่แนบภาพสลิป' };
     }
 
     const txNumber = 'TOP-' + Date.now().toString(36).toUpperCase() + '-' + Math.floor(1000 + Math.random() * 9000);
@@ -96,15 +99,14 @@ export async function submitTopupSlipAction(formData: FormData): Promise<TopupRe
             transRef = slip2goData.data.transRef;
           }
 
-          // Check if transferred amount matches expected amount
-          if (typeof slip2goData.data?.amount === 'number') {
-            const verifiedAmount = slip2goData.data.amount;
-            if (Math.abs(verifiedAmount - amount) > 0.01) {
-              return {
-                success: false,
-                error: `ยอดเงินในสลิป (${verifiedAmount.toLocaleString()} บาท) ไม่ตรงกับยอดเงินที่ระบุ (${amount.toLocaleString()} บาท)`,
-              };
-            }
+          // Auto-credit exact verified amount from the bank slip (agents no longer need to type matching digits)
+          if (typeof slip2goData.data?.amount === 'number' && slip2goData.data.amount > 0) {
+            amount = slip2goData.data.amount;
+          } else if (amount <= 0) {
+            return {
+              success: false,
+              error: 'ไม่สามารถอ่านยอดเงินจากสลิปได้ กรุณาระบุจำนวนเงินหรือใช้ภาพสลิปที่คมชัดกว่านี้',
+            };
           }
         } else if (slip2goData.code === '200500') {
           // Explicit fraud / fake / unrecognized slip
@@ -187,11 +189,12 @@ export async function submitTopupSlipAction(formData: FormData): Promise<TopupRe
     return {
       success: true,
       message: isVerified
-        ? `เติมเงินสำเร็จเรียบร้อยแล้ว ได้รับ ${amount.toLocaleString()} เครดิต!`
+        ? `เติมเงินสำเร็จเรียบร้อยแล้ว ได้รับ ${amount.toLocaleString()} เครดิต (ตามยอดสลิปจริง)`
         : 'อัปโหลดสลิปเรียบร้อยแล้ว เนื่องจากอยู่ในคิวตรวจสอบ ทางแอดมินจะอนุมัติยอดเงินให้โดยเร็ว',
       txNumber: result.topup.txNumber,
       transRef: transRef,
       newBalance: result.newBalance,
+      verifiedAmount: amount,
     };
   } catch (error: any) {
     console.error('Topup error:', error);

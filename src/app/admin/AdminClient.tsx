@@ -28,6 +28,8 @@ import {
   deleteBankAccountAction,
   toggleBankAccountAction,
   deleteStockAccountAction,
+  archiveStockAccountAction,
+  renewStockBillingAction,
   deleteProductAction,
   deleteAdminOrderAction,
   saveMusicTrackAction,
@@ -83,6 +85,7 @@ import {
 import { isYouTubeUrl, extractYouTubeVideoId } from '@/lib/youtube';
 import { BadgesTab } from './BadgesTab';
 import { GiftsTab } from './GiftsTab';
+import { MonthlyReportCard } from './MonthlyReportCard';
 
 interface AdminClientProps {
   initialStats: any;
@@ -150,7 +153,7 @@ export function AdminClient({
 
   // Search & Pagination states
   const [stockSearchQuery, setStockSearchQuery] = useState('');
-  const [stockStatusFilter, setStockStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SERVICING' | 'FULL'>('ALL');
+  const [stockStatusFilter, setStockStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SERVICING' | 'FULL' | 'ARCHIVED'>('ALL');
   const [orderSearchQuery, setOrderSearchQuery] = useState('');
   const [userSearchQuery, setUserSearchQuery] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED'>('ALL');
@@ -329,6 +332,7 @@ export function AdminClient({
   const [newStockRegisteredAt, setNewStockRegisteredAt] = useState<string>(todayStr);
   const [newStockBillingDate, setNewStockBillingDate] = useState<string>(nextMonthStr);
   const [newStockPaymentMethod, setNewStockPaymentMethod] = useState<string>('TrueMoney Wallet');
+  const [newStockCost, setNewStockCost] = useState<string>('0');
   const [newStockAutoRenew, setNewStockAutoRenew] = useState<boolean>(true);
   const [newStockLoading, setNewStockLoading] = useState(false);
   const [showSlotDetailConfig, setShowSlotDetailConfig] = useState(false);
@@ -339,6 +343,7 @@ export function AdminClient({
   const [editRegisteredAt, setEditRegisteredAt] = useState('');
   const [editBillingDate, setEditBillingDate] = useState('');
   const [editPaymentMethod, setEditPaymentMethod] = useState('TrueMoney Wallet');
+  const [editStockCost, setEditStockCost] = useState<string>('0');
   const [editAutoRenew, setEditAutoRenew] = useState(true);
   const [editStockNotes, setEditStockNotes] = useState('');
   const [editBillingLoading, setEditBillingLoading] = useState(false);
@@ -675,6 +680,7 @@ export function AdminClient({
       registeredAt: newStockRegisteredAt || null,
       billingDate: newStockBillingDate || null,
       paymentMethod: newStockPaymentMethod,
+      cost: Number(newStockCost) || 0,
       autoRenew: newStockAutoRenew,
       slots,
     });
@@ -735,6 +741,7 @@ export function AdminClient({
       registeredAt: editRegisteredAt || null,
       billingDate: editBillingDate || null,
       paymentMethod: editPaymentMethod,
+      cost: Number(editStockCost) || 0,
       autoRenew: editAutoRenew,
     });
     setEditBillingLoading(false);
@@ -749,6 +756,7 @@ export function AdminClient({
                 registeredAt: editRegisteredAt ? new Date(editRegisteredAt).toISOString() : null,
                 billingDate: editBillingDate ? new Date(editBillingDate).toISOString() : null,
                 paymentMethod: editPaymentMethod,
+                cost: Number(editStockCost) || 0,
                 autoRenew: editAutoRenew,
               }
             : s
@@ -827,10 +835,52 @@ export function AdminClient({
     }
   };
 
+  const handleArchiveStock = async (stockId: string, email: string, archived: boolean) => {
+    const msg = archived
+      ? `ต้องการเก็บถาวร/ซ่อนบัญชี "${email}" หรือไม่?\n\nข้อดี: ยอดขายและออเดอร์เก่าทั้งหมดจะยังอยู่ครบ ไม่หายไปไหน และลูกค้าจะไม่สามารถกดซื้อช่องว่างในบัญชีนี้ได้อีก`
+      : `ต้องการกู้คืนบัญชี "${email}" กลับมาแสดงในคลังสต็อกปกติหรือไม่?`;
+    if (!confirm(msg)) return;
+    const res = await archiveStockAccountAction(stockId, archived);
+    if (res.success) {
+      setStocks(
+        stocks.map((s) =>
+          s.id === stockId
+            ? {
+                ...s,
+                status: archived ? 'ARCHIVED' : 'ACTIVE',
+                slots: s.slots.map((sl: any) =>
+                  archived && sl.status === 'AVAILABLE'
+                    ? { ...sl, status: 'LOCKED' }
+                    : !archived && sl.status === 'LOCKED'
+                      ? { ...sl, status: 'AVAILABLE' }
+                      : sl
+                ),
+              }
+            : s
+        )
+      );
+    } else {
+      alert(res.error || 'อัปเดตสถานะไม่สำเร็จ');
+    }
+  };
+
+  const handleRenewBilling = async (stockId: string, days = 30) => {
+    const res = await renewStockBillingAction(stockId, days);
+    if (res.success && res.billingDate) {
+      setStocks(
+        stocks.map((s) =>
+          s.id === stockId ? { ...s, billingDate: res.billingDate } : s
+        )
+      );
+    } else {
+      alert(res.error || 'ต่อรอบบิลไม่สำเร็จ');
+    }
+  };
+
   const handleDeleteStock = async (stockId: string, email: string) => {
     if (
       !confirm(
-        `คุณแน่ใจหรือไม่ว่าต้องการลบบัญชีสต็อก "${email}" ออกจากระบบ?\n\nคำเตือน: ข้อมูลสิทธิ์จอและรายการคำสั่งซื้อที่ผูกกับสต็อกนี้จะถูกลบทั้งหมด`
+        `คำเตือนสำคัญ: การลบถาวรบัญชี "${email}" จะทำให้ออเดอร์และยอดขายเก่าที่ผูกกับบัญชีนี้ถูกลบหายไปด้วย!\n\nแนะนำ: หากเป็นแอคที่หมดอายุหรือโดนปิด ให้กดปุ่ม "เก็บถาวร/ซ่อน" แทน เพื่อรักษายอดขายเก่าไว้ครบ\n\nยืนยันจะลบถาวรจริงๆ หรือไม่?`
       )
     ) {
       return;
@@ -1186,10 +1236,11 @@ export function AdminClient({
   };
 
   const filteredStocks = stocks.filter((stock) => {
-    if (stockStatusFilter !== 'ALL') {
-      if (stockStatusFilter === 'ACTIVE' && stock.status !== 'ACTIVE') return false;
-      if (stockStatusFilter === 'SERVICING' && stock.status !== 'SERVICING') return false;
-      if (stockStatusFilter === 'FULL' && stock.status !== 'FULL') return false;
+    if (stockStatusFilter === 'ALL') {
+      // Keep archived dead accounts hidden from main view so they don't clutter active stocks
+      if (stock.status === 'ARCHIVED') return false;
+    } else if (stock.status !== stockStatusFilter) {
+      return false;
     }
     if (!stockSearchQuery.trim()) return true;
     const q = stockSearchQuery.trim().toLowerCase();
@@ -1419,6 +1470,9 @@ export function AdminClient({
               ))}
             </div>
           </div>
+
+          {/* Monthly Sales Summary, Interactive Daily Bar Chart & Profit (with Stock Cost) */}
+          <MonthlyReportCard />
         </div>
       )}
 
@@ -1666,6 +1720,105 @@ export function AdminClient({
             </button>
           </div>
 
+          {/* Billing Date Due Soon / Overdue Alert Panel */}
+          {(() => {
+            const nowMs = Date.now();
+            const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+            const dueStocks = stocks
+              .filter((s: any) => {
+                if (s.status === 'ARCHIVED' || !s.billingDate) return false;
+                const dueMs = new Date(s.billingDate).getTime();
+                return dueMs - nowMs <= threeDaysMs;
+              })
+              .sort(
+                (a: any, b: any) =>
+                  new Date(a.billingDate).getTime() - new Date(b.billingDate).getTime()
+              );
+
+            if (dueStocks.length === 0) return null;
+
+            return (
+              <div className="p-4 rounded-2xl bg-[#FFF6EC] border border-[#F2D5B3] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-extrabold text-sm text-[#9A5B1F] flex items-center gap-2">
+                    <Calendar className="w-4 h-4" />
+                    <span>
+                      แจ้งเตือนรอบบิลแอคใกล้หมดอายุ / เลยรอบบิล ({dueStocks.length} บัญชี)
+                    </span>
+                  </p>
+                  <span className="text-[11px] text-[#8D6E63]">
+                    แสดงเฉพาะแอคที่ต้องต่ออายุหรือกดยกเลิกภายใน 3 วัน
+                  </span>
+                </div>
+
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {dueStocks.map((ds: any) => {
+                    const diffDays = Math.ceil(
+                      (new Date(ds.billingDate).getTime() - nowMs) / (1000 * 60 * 60 * 24)
+                    );
+                    const isOverdue = diffDays < 0;
+                    return (
+                      <div
+                        key={ds.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-white border border-[#EFE0CC] text-xs"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-[#5D4037]">{ds.productName}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                isOverdue
+                                  ? 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]'
+                                  : 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
+                              }`}
+                            >
+                              {isOverdue
+                                ? `เลยรอบบิล ${Math.abs(diffDays)} วัน`
+                                : diffDays === 0
+                                  ? 'ครบกำหนดวันนี้'
+                                  : `อีก ${diffDays} วัน`}
+                            </span>
+                            {ds.autoRenew && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF0EB] text-[#9A5B47] border border-[#F3CBC0]">
+                                ตัดอัตโนมัติ
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-mono text-[11px] text-[#6D4C41] truncate">
+                            {ds.email} • ตัดรอบ{' '}
+                            {new Date(ds.billingDate).toLocaleDateString('th-TH', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                            {ds.paymentMethod ? ` (${ds.paymentMethod})` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleRenewBilling(ds.id, 30)}
+                            className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#EEF5F0] text-[#4B6B58] border border-[#CFE0D4] hover:bg-[#E1EFE5] cursor-pointer"
+                          >
+                            ต่อรอบ +30 วัน
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleArchiveStock(ds.id, ds.email, true)}
+                            className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-[#FAF4EC] text-[#7D6659] border border-[#E8DCCF] hover:bg-[#F2E9DF] cursor-pointer"
+                          >
+                            เก็บถาวร
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Servicing Queue Alert Box */}
           {stocks.filter((s) => s.status === 'SERVICING').length > 0 && (
             <div className="p-4 rounded-2xl bg-[#FFF1F2] border border-[#FECDD3] space-y-2">
@@ -1694,7 +1847,7 @@ export function AdminClient({
                     : 'bg-white text-[#8D6E63] border border-[#E8DCCF] hover:bg-[#FFF8F3]'
                 }`}
               >
-                ทั้งหมด ({stocks.length})
+                ทั้งหมด ({stocks.filter((s: any) => s.status !== 'ARCHIVED').length})
               </button>
               <button
                 type="button"
@@ -1739,6 +1892,20 @@ export function AdminClient({
                 }`}
               >
                 เต็มแล้ว ({stocks.filter((s: any) => s.status === 'FULL').length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStockStatusFilter('ARCHIVED');
+                  setVisibleStocksCount(10);
+                }}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
+                  stockStatusFilter === 'ARCHIVED'
+                    ? 'bg-[#6D4C41] text-white shadow-xs'
+                    : 'bg-white text-[#6D4C41] border border-[#E8DCCF] hover:bg-[#FAF4EC]'
+                }`}
+              >
+                เก็บถาวร ({stocks.filter((s: any) => s.status === 'ARCHIVED').length})
               </button>
             </div>
 
@@ -1843,31 +2010,51 @@ export function AdminClient({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {stock.status !== 'ARCHIVED' && (
+                        <button
+                          onClick={() => {
+                            setRecycleStock(stock);
+                            setRecycleNewPassword('');
+                          }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#FFF8F3] text-[#E5989B] border border-[#FFD9CE] hover:bg-[#FFEFE8]"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>เปลี่ยนรหัส & Recycle</span>
+                        </button>
+                      )}
+
                       <button
-                        onClick={() => {
-                          setRecycleStock(stock);
-                          setRecycleNewPassword('');
-                        }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#FFF8F3] text-[#E5989B] border border-[#FFD9CE] hover:bg-[#FFEFE8]"
+                        type="button"
+                        onClick={() => handleArchiveStock(stock.id, stock.email, stock.status !== 'ARCHIVED')}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-[#FAF4EC] text-[#6D4C41] border border-[#E8DCCF] hover:bg-[#F2E9DF] transition-colors cursor-pointer"
+                        title={
+                          stock.status === 'ARCHIVED'
+                            ? 'กู้คืนบัญชีนี้กลับเข้าคลังปกติ'
+                            : 'ซ่อนบัญชีที่หมดอายุ/โดนปิด โดยเก็บยอดขายและออเดอร์เก่าไว้ครบ'
+                        }
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>เปลี่ยนรหัส & Recycle</span>
+                        <span>{stock.status === 'ARCHIVED' ? 'กู้คืน' : 'เก็บถาวร/ซ่อน'}</span>
                       </button>
 
                       <button
                         onClick={() => handleDeleteStock(stock.id, stock.email)}
                         className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-[#FFF1F2] text-[#E11D48] border border-[#FECDD3] hover:bg-[#FFE4E6] transition-colors shadow-2xs"
-                        title="ลบบัญชีสต็อกนี้ออกจากระบบ"
+                        title="ลบถาวร (คำเตือน: ออเดอร์เก่าที่ผูกกับบัญชีนี้จะหายไปด้วย)"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>ลบสต็อก</span>
+                        <span>ลบถาวร</span>
                       </button>
                     </div>
                   </div>
 
                   {/* App Subscription & Billing Info Bar */}
                   <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                    {Number(stock.cost || 0) > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF4EC] text-[#6D4C41] border border-[#E8DCCF] font-bold">
+                        <span>ต้นทุน: {Number(stock.cost).toLocaleString()} ฿</span>
+                      </span>
+                    )}
                     {stock.registeredAt && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF8F3] text-[#6D4C41] border border-[#FFD9CE]">
                         <Calendar className="w-3.5 h-3.5 text-[#E5989B]" />
@@ -1970,6 +2157,7 @@ export function AdminClient({
                         setEditRegisteredAt(stock.registeredAt ? stock.registeredAt.slice(0, 10) : '');
                         setEditBillingDate(stock.billingDate ? stock.billingDate.slice(0, 10) : '');
                         setEditPaymentMethod(stock.paymentMethod || 'TrueMoney Wallet');
+                        setEditStockCost(String(stock.cost || 0));
                         setEditAutoRenew(stock.autoRenew !== false);
                         setEditStockNotes(stock.notes || '');
                       }}
@@ -3693,6 +3881,19 @@ export function AdminClient({
                     </div>
                   </div>
 
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[#8D6E63]">ต้นทุนบัญชีนี้ (บาท) — ใช้คำนวณกำไรรายเดือน</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={newStockCost}
+                      onChange={(e) => setNewStockCost(e.target.value)}
+                      placeholder="เช่น 199"
+                      className="w-full miki-input text-xs font-bold"
+                    />
+                  </div>
+
                   <label className="flex items-center gap-2 text-xs font-bold text-[#5D4037] pt-1 cursor-pointer">
                     <input
                       type="checkbox"
@@ -4240,6 +4441,19 @@ export function AdminClient({
                     className="w-1/2 miki-input text-xs font-bold"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-[#5D4037]">ต้นทุนบัญชีนี้ (บาท)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={editStockCost}
+                  onChange={(e) => setEditStockCost(e.target.value)}
+                  placeholder="เช่น 199"
+                  className="w-full miki-input text-xs font-bold"
+                />
               </div>
 
               <div className="space-y-1">

@@ -9,7 +9,8 @@ import {
   updateGreetingCardAction,
 } from '@/lib/actions/giftActions';
 import { Gift, Trash2, CheckCircle2, AlertCircle, Eye, X, ExternalLink, Mail } from 'lucide-react';
-import { CozyGiftBoxSvg, CozyGreetingCardModal } from '@/components/GiftBoxModal';
+import { CozyGiftBoxSvg, CozyGreetingCardModal, CafeConfettiBurst } from '@/components/GiftBoxModal';
+import { playGiftOpenSound, playGreetingChime } from '@/lib/soundEffects';
 
 interface GiftRow {
   id: string;
@@ -83,6 +84,7 @@ export function GiftsTab() {
   const [greetingPreviewOpen, setGreetingPreviewOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewOpened, setPreviewOpened] = useState(false);
+  const [previewBurstKey, setPreviewBurstKey] = useState(0);
 
   const showNotice = (type: 'success' | 'error', text: string) => {
     setFeedback({ type, text });
@@ -406,7 +408,7 @@ export function GiftsTab() {
                 <span>ส่งกล่องของขวัญ</span>
               </h2>
               <p className="text-xs text-[#8D6E63]">
-                กล่องของขวัญจะเด้งขึ้นให้ผู้รับกดเปิดลุ้นของรางวัลได้ทันที (แจกเครดิตเข้าอัตโนมัติ / แจกแอพตัดสต็อกให้เอง / แจกสติ๊กเกอร์-ธีม-อิโมจิมีปุ่มกดทักมารับ)
+                กล่องของขวัญจะเด้งขึ้นให้ผู้รับกดเปิดลุ้นของรางวัลได้ทันที และส่งซ้ำให้คนเดิมได้หลายกล่อง (เช่น ส่งกล่องเครดิต + กล่องสติ๊กเกอร์ ผู้รับจะเปิดทีละกล่องเรียงต่อกัน)
               </p>
             </div>
 
@@ -699,6 +701,7 @@ export function GiftsTab() {
           hasGift={true}
           isPreview={true}
           onContinue={() => {
+            playGreetingChime();
             setGreetingPreviewOpen(false);
             setPreviewOpened(false);
             setPreviewOpen(true);
@@ -736,7 +739,9 @@ export function GiftsTab() {
                   <span className="px-3 py-1 rounded-full bg-[#FFF0EB] border border-[#F3CBC0] text-[#9A5B47] text-[10px] font-bold">
                     มีกล่องของขวัญสำหรับคุณ
                   </span>
-                  <CozyGiftBoxSvg opened={false} className="w-28 h-28" />
+                  <div className="animate-gift-wiggle">
+                    <CozyGiftBoxSvg opened={false} className="w-28 h-28" />
+                  </div>
                   <h2 className="text-lg font-black text-[#5D4037] leading-snug">
                     {previewTitle}
                   </h2>
@@ -748,7 +753,11 @@ export function GiftsTab() {
                 <div className="flex flex-col gap-2">
                   <button
                     type="button"
-                    onClick={() => setPreviewOpened(true)}
+                    onClick={() => {
+                      playGiftOpenSound();
+                      setPreviewBurstKey((prev) => prev + 1);
+                      setPreviewOpened(true);
+                    }}
                     className="w-full py-2.5 rounded-full bg-[#FFF0EB] hover:bg-[#FFE4DA] border border-[#EDC2B4] text-[#8A5040] font-bold text-sm cursor-pointer"
                   >
                     เปิดกล่องของขวัญ
@@ -763,7 +772,8 @@ export function GiftsTab() {
                 </div>
               </>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-4 relative animate-gift-pop">
+                <CafeConfettiBurst burstKey={previewBurstKey} />
                 <div className="flex flex-col items-center gap-2">
                   <CozyGiftBoxSvg opened={true} className="w-24 h-24" />
                   <span className="px-3 py-0.5 rounded-full bg-[#FAF2E1] border border-[#E4CDA2] text-[#8F6E3D] text-[10px] font-bold">

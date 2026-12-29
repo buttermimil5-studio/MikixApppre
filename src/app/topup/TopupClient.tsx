@@ -104,13 +104,13 @@ export function TopupClient({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (amount <= 0) {
-      setResult({ success: false, error: 'กรุณาระบุจำนวนเงินที่ถูกต้อง' });
+    if (!slipFile && !transRef) {
+      setResult({ success: false, error: 'กรุณาอัปโหลดสลิปการโอนเงิน หรือระบุรหัสอ้างอิงสลิป' });
       return;
     }
 
-    if (!slipFile && !transRef) {
-      setResult({ success: false, error: 'กรุณาอัปโหลดสลิปการโอนเงิน หรือระบุรหัสอ้างอิงสลิป' });
+    if (!slipFile && amount <= 0) {
+      setResult({ success: false, error: 'กรุณาระบุจำนวนเงินที่ถูกต้อง' });
       return;
     }
 
@@ -118,7 +118,9 @@ export function TopupClient({
     setResult(null);
 
     const formData = new FormData();
-    formData.append('amount', amount.toString());
+    if (amount > 0) {
+      formData.append('amount', amount.toString());
+    }
     if (slipFile) formData.append('slip', slipFile);
     if (transRef) formData.append('transRef', transRef);
 
@@ -126,6 +128,7 @@ export function TopupClient({
     setLoading(false);
 
     if (res.success) {
+      const creditedAmount = res.verifiedAmount ?? amount;
       setResult({ success: true, message: res.message });
       if (res.newBalance !== undefined) {
         setCurrentBalance(res.newBalance);
@@ -134,7 +137,7 @@ export function TopupClient({
         {
           id: 'temp-' + Date.now(),
           txNumber: res.txNumber || 'TX-NEW',
-          amount: amount,
+          amount: creditedAmount,
           transRef: res.transRef,
           status: 'SUCCESS',
           createdAt: new Date().toISOString(),
@@ -389,15 +392,17 @@ export function TopupClient({
 
             {/* Custom Amount Input */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[#5D4037]">หรือระบุจำนวนเงินเอง (บาท)</label>
+              <label className="text-xs font-bold text-[#5D4037]">
+                หรือระบุจำนวนเงินเอง (ตัวเลือกเสริมสำหรับสร้าง QR — ระบบเติมตามยอดจริงในสลิป)
+              </label>
               <input
                 type="number"
-                min="1"
+                min="0"
                 step="any"
                 value={customAmount}
                 onChange={handleCustomChange}
                 className="w-full miki-input text-xs font-bold"
-                placeholder="ระบุยอดเงิน..."
+                placeholder="เว้นว่างได้ แนบสลิปอย่างเดียวระบบอ่านยอดให้อัตโนมัติ"
               />
             </div>
 
@@ -474,7 +479,11 @@ export function TopupClient({
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4" />
-                  <span>ยืนยันการเติมเงิน {amount} บาท</span>
+                  <span>
+                    {slipFile
+                      ? 'อัปโหลดสลิปและเติมตามยอดจริงในสลิป'
+                      : `ยืนยันการเติมเงิน ${amount > 0 ? `${amount} บาท` : ''}`}
+                  </span>
                 </>
               )}
             </button>

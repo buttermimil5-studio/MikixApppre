@@ -454,6 +454,7 @@ export async function getAdminStocks() {
       password: creds.password,
       notes: s.notes,
       totalSlots: s.totalSlots,
+      cost: s.cost || 0,
       status: s.status,
       registeredAt: s.registeredAt ? s.registeredAt.toISOString() : null,
       billingDate: s.billingDate ? s.billingDate.toISOString() : null,
@@ -490,6 +491,7 @@ export async function addStockAccountAction(data: {
   billingDate?: string | null;
   paymentMethod?: string | null;
   autoRenew?: boolean;
+  cost?: number;
   slots: { slotName: string; slotPin?: string; deviceType?: string; productId?: string | null; status?: string }[];
 }) {
   try {
@@ -526,6 +528,7 @@ export async function addStockAccountAction(data: {
         passwordTag: enc.passwordTag,
         notes: data.notes || '',
         totalSlots: data.slots.length,
+        cost: Number.isFinite(Number(data.cost)) ? Math.max(0, Number(data.cost)) : 0,
         status: 'ACTIVE',
         registeredAt: data.registeredAt ? new Date(data.registeredAt) : null,
         billingDate: data.billingDate ? new Date(data.billingDate) : null,
@@ -570,6 +573,7 @@ export async function updateStockAccountAction(data: {
   billingDate?: string | null;
   paymentMethod?: string | null;
   autoRenew?: boolean;
+  cost?: number;
 }) {
   const admin = await requireAdmin();
 
@@ -581,6 +585,7 @@ export async function updateStockAccountAction(data: {
       billingDate: data.billingDate ? new Date(data.billingDate) : data.billingDate === null ? null : undefined,
       paymentMethod: data.paymentMethod !== undefined ? data.paymentMethod : undefined,
       autoRenew: data.autoRenew !== undefined ? data.autoRenew : undefined,
+      cost: data.cost !== undefined && Number.isFinite(Number(data.cost)) ? Math.max(0, Number(data.cost)) : undefined,
     },
   });
 
@@ -704,6 +709,224 @@ export async function recycleStockAccountAction(stockId: string, newPassword: st
 
 
   return { success: true };
+}
+
+export async function archiveStockAccountAction(
+  stockId: string,
+  archived: boolean
+): Promise<{ success: boolean; error?: string; status?: string }> {
+  try {
+    const admin = await requireAdmin();
+
+    const stock = await prisma.accountStock.findUnique({
+      where: { id: stockId },
+      select: { id: true, status: true },
+    });
+    if (!stock) {
+      return { success: false, error: 'ไม่พบสต็อกบัญชีนี้' };
+    }
+
+    const nextStatus = archived ? 'ARCHIVED' : 'ACTIVE';
+
+    await prisma.$transaction(async (tx) => {
+      await tx.accountStock.update({
+        where: { id: stockId },
+        data: { status: nextStatus },
+      });
+
+      if (archived) {
+        // Lock only unsold slots so past orders remain completely untouched
+        await tx.accountProfileSlot.updateMany({
+          where: { accountStockId: stockId, status: 'AVAILABLE' },
+          data: { status: 'LOCKED' },
+        });
+      } else {
+        await tx.accountProfileSlot.updateMany({
+          where: { accountStockId: stockId, status: 'LOCKED' },
+          data: { status: 'AVAILABLE' },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: admin.id,
+          action: archived ? 'ARCHIVE_STOCK' : 'UNARCHIVE_STOCK',
+          details: `แอดมิน ${admin.username} ${archived ? 'เก็บถาวร/ซ่อน' : 'กู้คืน'} บัญชีสต็อก ID: ${stockId} (ยอดขายและออเดอร์เก่าอยู่ครบ)`,
+        },
+      });
+    });
+
+    invalidateStoreCache();
+    revalidatePath('/');
+    revalidatePath('/admin');
+    return { success: true, status: nextStatus };
+  } catch (err: unknown) {
+    console.error('archiveStockAccountAction error:', err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการอัปเดตสถานะสต็อก',
+    };
+  }
+}
+
+export async function renewStockBillingAction(
+  stockId: string,
+  days: number = 30
+): Promise<{ success: boolean; error?: string; billingDate?: string }> {
+  try {
+    const admin = await requireAdmin();
+
+    const stock = await prisma.accountStock.findUnique({
+      where: { id: stockId },
+      select: { id: true, billingDate: true },
+    });
+    if (!stock) {
+      return { success: false, error: 'ไม่พบสต็อกบัญชีนี้' };
+    }
+
+    const baseDate =
+      stock.billingDate && stock.billingDate.getTime() > Date.now()
+        ? stock.billingDate
+        : new Date();
+    const nextBillingDate = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
+
+    await prisma.accountStock.update({
+      where: { id: stockId },
+      data: { billingDate: nextBillingDate },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: admin.id,
+        action: 'RENEW_STOCK_BILLING',
+        details: `แอดมิน ${admin.username} ต่อรอบบิลสต็อก ${stockId} +${days} วัน (เป็น ${nextBillingDate.toISOString().slice(0, 10)})`,
+      },
+    });
+
+    revalidatePath('/admin');
+    return { success: true, billingDate: nextBillingDate.toISOString() };
+  } catch (err: unknown) {
+    console.error('renewStockBillingAction error:', err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการต่อรอบบิล',
+    };
+  }
+}
+
+export async function getAdminMonthlyReportAction(yearMonth?: string) {
+  await requireAdmin();
+
+  const now = new Date();
+  const thaiFormatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+  });
+  const currentYm = thaiFormatter.format(now).slice(0, 7); // YYYY-MM
+
+  const targetYm =
+    yearMonth && /^\d{4}-\d{2}$/.test(yearMonth) ? yearMonth : currentYm;
+  const [yearStr, monthStr] = targetYm.split('-');
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10); // 1..12
+
+  // Thailand UTC+7 start/end of month
+  const startOfMonth = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0) - 7 * 60 * 60 * 1000);
+  const nextMonthYear = month === 12 ? year + 1 : year;
+  const nextMonthIdx = month === 12 ? 0 : month;
+  const endOfMonth = new Date(Date.UTC(nextMonthYear, nextMonthIdx, 1, 0, 0, 0, 0) - 7 * 60 * 60 * 1000);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+  const [dailyRows, productRows, stockCostRows] = await Promise.all([
+    prisma.$queryRaw<{ day: number; amount: number; orders: number }[]>`
+      SELECT
+        EXTRACT(DAY FROM ("purchasedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Bangkok'))::int as day,
+        COALESCE(SUM("amountPaid"), 0)::float as amount,
+        COUNT(*)::int as orders
+      FROM "Order"
+      WHERE "purchasedAt" >= ${startOfMonth}
+        AND "purchasedAt" < ${endOfMonth}
+        AND "status" IN ('ACTIVE', 'EXPIRED')
+      GROUP BY 1
+      ORDER BY 1 ASC;
+    `,
+    prisma.$queryRaw<{ product_id: string; product_name: string; amount: number; orders: number }[]>`
+      SELECT
+        o."productId" as product_id,
+        p."name" as product_name,
+        COALESCE(SUM(o."amountPaid"), 0)::float as amount,
+        COUNT(*)::int as orders
+      FROM "Order" o
+      JOIN "Product" p ON p."id" = o."productId"
+      WHERE o."purchasedAt" >= ${startOfMonth}
+        AND o."purchasedAt" < ${endOfMonth}
+        AND o."status" IN ('ACTIVE', 'EXPIRED')
+      GROUP BY o."productId", p."name"
+      ORDER BY amount DESC, orders DESC;
+    `,
+    prisma.$queryRaw<{ total_cost: number; stock_count: number }[]>`
+      SELECT
+        COALESCE(SUM("cost"), 0)::float as total_cost,
+        COUNT(*)::int as stock_count
+      FROM "AccountStock"
+      WHERE COALESCE("registeredAt", "createdAt") >= ${startOfMonth}
+        AND COALESCE("registeredAt", "createdAt") < ${endOfMonth};
+    `,
+  ]);
+
+  const dailyMap = new Map(dailyRows.map((r) => [Number(r.day), r]));
+  const thaiMonthsShort = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  const shortThaiYear = String(year + 543).slice(-2);
+
+  const daily = Array.from({ length: daysInMonth }, (_, idx) => {
+    const day = idx + 1;
+    const hit = dailyMap.get(day);
+    return {
+      day,
+      dateLabel: `${day} ${thaiMonthsShort[month - 1]} ${shortThaiYear}`,
+      amount: Number(hit?.amount || 0),
+      orders: Number(hit?.orders || 0),
+    };
+  });
+
+  const revenue = daily.reduce((sum, d) => sum + d.amount, 0);
+  const orders = daily.reduce((sum, d) => sum + d.orders, 0);
+  const stockCost = Number(stockCostRows[0]?.total_cost || 0);
+  const stockCount = Number(stockCostRows[0]?.stock_count || 0);
+
+  // Generate last 12 months options in Thailand timezone
+  const [curYStr, curMStr] = currentYm.split('-');
+  const curY = parseInt(curYStr, 10);
+  const curM = parseInt(curMStr, 10);
+  const availableMonths = Array.from({ length: 12 }, (_, i) => {
+    const totalMonths = curY * 12 + (curM - 1) - i;
+    const y = Math.floor(totalMonths / 12);
+    const m = (totalMonths % 12) + 1;
+    const value = `${y}-${String(m).padStart(2, '0')}`;
+    const label = `${thaiMonthsShort[m - 1]} ${y + 543}`;
+    return { value, label };
+  });
+
+  return {
+    yearMonth: targetYm,
+    monthLabel: `${thaiMonthsShort[month - 1]} ${year + 543}`,
+    availableMonths,
+    daily,
+    products: productRows.map((p) => ({
+      productId: p.product_id,
+      productName: p.product_name,
+      amount: Number(p.amount || 0),
+      orders: Number(p.orders || 0),
+    })),
+    totals: {
+      revenue,
+      orders,
+      stockCost,
+      stockCount,
+      estimatedProfit: revenue - stockCost,
+    },
+  };
 }
 
 export async function deleteStockAccountAction(stockId: string): Promise<{ success: boolean; error?: string }> {

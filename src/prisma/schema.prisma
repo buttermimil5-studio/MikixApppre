@@ -84,7 +84,8 @@ model AccountStock {
   passwordTag       String?
   notes             String?
   totalSlots        Int                  @default(1)
-  status            String               @default("ACTIVE") // ACTIVE, FULL, SERVICING
+  cost              Float                @default(0.0) // ต้นทุนบัญชีที่แอดมินจดไว้
+  status            String               @default("ACTIVE") // ACTIVE, FULL, SERVICING, ARCHIVED
   registeredAt      DateTime?            // วันที่สมัครใช้งานแอพ
   billingDate       DateTime?            // วันที่แอพตัดรอบบิล / วันหมดอายุของแอพจริง
   paymentMethod     String?              // เช่น TrueMoney Wallet, บัตรเดบิต KBank, AIS Billing

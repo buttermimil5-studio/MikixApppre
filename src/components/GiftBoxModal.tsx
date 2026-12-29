@@ -9,7 +9,76 @@ import {
   type OpenedGiftResultDTO,
 } from '@/lib/actions/giftActions';
 import { ShokupanIcon, WheatStalkIcon, CroissantIcon } from './BakeryLineIcons';
+import { playGiftOpenSound, playGreetingChime } from '@/lib/soundEffects';
 import { Gift, X, Copy, Check, ExternalLink, AlertCircle, ArrowRight } from 'lucide-react';
+
+interface ConfettiPiece {
+  dx: number;
+  dy: number;
+  rot: number;
+  color: string;
+  w: number;
+  h: number;
+  round: boolean;
+  delay: number;
+  dur: number;
+}
+
+const CONFETTI_PIECES: ConfettiPiece[] = [
+  { dx: -120, dy: -95, rot: -160, color: '#FFB4A2', w: 9, h: 5, round: false, delay: 0, dur: 1150 },
+  { dx: -95, dy: -125, rot: 210, color: '#F7E5C4', w: 7, h: 7, round: true, delay: 30, dur: 1200 },
+  { dx: -68, dy: -140, rot: -120, color: '#D9E7DC', w: 8, h: 4, round: false, delay: 15, dur: 1080 },
+  { dx: -40, dy: -150, rot: 145, color: '#EFCAD0', w: 6, h: 6, round: true, delay: 40, dur: 1180 },
+  { dx: -14, dy: -158, rot: -190, color: '#FFD9CE', w: 10, h: 4, round: false, delay: 10, dur: 1240 },
+  { dx: 16, dy: -155, rot: 180, color: '#E5CAA0', w: 7, h: 7, round: true, delay: 25, dur: 1160 },
+  { dx: 44, dy: -148, rot: -140, color: '#FFB4A2', w: 9, h: 5, round: false, delay: 0, dur: 1120 },
+  { dx: 74, dy: -135, rot: 220, color: '#D9E7DC', w: 6, h: 6, round: true, delay: 35, dur: 1220 },
+  { dx: 102, dy: -120, rot: -175, color: '#F7E5C4', w: 10, h: 4, round: false, delay: 20, dur: 1100 },
+  { dx: 126, dy: -90, rot: 160, color: '#EFCAD0', w: 7, h: 7, round: true, delay: 45, dur: 1260 },
+  { dx: -140, dy: -50, rot: 135, color: '#E5CAA0', w: 8, h: 5, round: false, delay: 50, dur: 1050 },
+  { dx: -115, dy: -65, rot: -200, color: '#FFD9CE', w: 6, h: 6, round: true, delay: 60, dur: 1150 },
+  { dx: -82, dy: -90, rot: 190, color: '#FFB4A2', w: 8, h: 4, round: false, delay: 25, dur: 1190 },
+  { dx: -48, dy: -112, rot: -130, color: '#F7E5C4', w: 9, h: 5, round: false, delay: 55, dur: 1090 },
+  { dx: 0, dy: -120, rot: 170, color: '#EFCAD0', w: 7, h: 7, round: true, delay: 15, dur: 1210 },
+  { dx: 48, dy: -110, rot: -185, color: '#D9E7DC', w: 9, h: 4, round: false, delay: 40, dur: 1140 },
+  { dx: 86, dy: -88, rot: 150, color: '#FFD9CE', w: 6, h: 6, round: true, delay: 55, dur: 1170 },
+  { dx: 118, dy: -62, rot: -145, color: '#FFB4A2', w: 8, h: 5, round: false, delay: 30, dur: 1080 },
+  { dx: 142, dy: -46, rot: 205, color: '#F7E5C4', w: 7, h: 7, round: true, delay: 50, dur: 1230 },
+  { dx: -62, dy: -45, rot: -165, color: '#E5CAA0', w: 6, h: 6, round: true, delay: 70, dur: 1020 },
+  { dx: 64, dy: -42, rot: 175, color: '#EFCAD0', w: 8, h: 4, round: false, delay: 65, dur: 1060 },
+  { dx: -24, dy: -75, rot: 215, color: '#D9E7DC', w: 7, h: 4, round: false, delay: 45, dur: 1110 },
+];
+
+export function CafeConfettiBurst({ burstKey }: { burstKey: number }) {
+  if (burstKey <= 0) return null;
+  return (
+    <div
+      key={burstKey}
+      className="pointer-events-none absolute left-1/2 top-24 z-20 w-0 h-0"
+      aria-hidden="true"
+    >
+      {CONFETTI_PIECES.map((p, i) => (
+        <span
+          key={i}
+          className="absolute animate-confetti-piece opacity-0"
+          style={
+            {
+              width: `${p.w}px`,
+              height: `${p.h}px`,
+              backgroundColor: p.color,
+              borderRadius: p.round ? '9999px' : '2px',
+              '--dx': `${p.dx}px`,
+              '--dy': `${p.dy}px`,
+              '--rot': `${p.rot}deg`,
+              '--delay': `${p.delay}ms`,
+              '--dur': `${p.dur}ms`,
+            } as React.CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
 
 export interface GreetingCardConfig {
   storeName?: string | null;
@@ -214,6 +283,7 @@ export function GiftBoxTrigger({
   const [opening, setOpening] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [burstKey, setBurstKey] = useState(0);
 
   const greetingEnabled = Boolean(storeSetting?.greetingEnabled);
   const greetingDate = storeSetting?.greetingDate?.trim() || '';
@@ -296,6 +366,7 @@ export function GiftBoxTrigger({
   const handleGreetingContinue = () => {
     markGreetingSeen();
     setGreetingOpen(false);
+    playGreetingChime();
 
     if (pendingGifts.length > 0) {
       const firstGift = pendingGifts[0];
@@ -333,6 +404,8 @@ export function GiftBoxTrigger({
     setOpening(false);
 
     if (res.success && res.reward) {
+      playGiftOpenSound();
+      setBurstKey((prev) => prev + 1);
       setOpenedReward(res.reward);
       setPendingGifts((prev) => prev.filter((g) => g.id !== activeGift.id));
       router.refresh();
@@ -418,10 +491,19 @@ export function GiftBoxTrigger({
             {!openedReward ? (
               <>
                 <div className="flex flex-col items-center gap-2 pt-2">
-                  <span className="px-3 py-1 rounded-full bg-[#FFF0EB] border border-[#F3CBC0] text-[#9A5B47] text-[10px] font-bold">
-                    มีกล่องของขวัญสำหรับคุณ
-                  </span>
-                  <CozyGiftBoxSvg opened={false} className="w-28 h-28" />
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span className="px-3 py-1 rounded-full bg-[#FFF0EB] border border-[#F3CBC0] text-[#9A5B47] text-[10px] font-bold">
+                      มีกล่องของขวัญสำหรับคุณ
+                    </span>
+                    {pendingGifts.length > 1 && (
+                      <span className="px-2.5 py-1 rounded-full bg-[#FAF2E1] border border-[#E4CDA2] text-[#8F6E3D] text-[10px] font-bold">
+                        กล่องที่ 1 จาก {pendingGifts.length}
+                      </span>
+                    )}
+                  </div>
+                  <div className="animate-gift-wiggle">
+                    <CozyGiftBoxSvg opened={false} className="w-28 h-28" />
+                  </div>
                   <h2 className="text-lg font-black text-[#5D4037] leading-snug">
                     {activeGift.title}
                   </h2>
@@ -456,7 +538,8 @@ export function GiftBoxTrigger({
                 </div>
               </>
             ) : (
-              <div className="space-y-4 pt-1">
+              <div className="space-y-4 pt-1 relative animate-gift-pop">
+                <CafeConfettiBurst burstKey={burstKey} />
                 <div className="flex flex-col items-center gap-2">
                   <CozyGiftBoxSvg opened={true} className="w-24 h-24" />
                   <span className="px-3 py-0.5 rounded-full bg-[#FAF2E1] border border-[#E4CDA2] text-[#8F6E3D] text-[10px] font-bold">
