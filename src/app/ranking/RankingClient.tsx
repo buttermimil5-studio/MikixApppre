@@ -7,22 +7,20 @@ import {
   getRankProgress,
 } from '@/lib/ranking';
 import type { RankedAgentEntry } from '@/lib/rankingData';
-import { AvatarWithFrame } from '@/components/AvatarWithFrame';
+import {
+  WheatStalkIcon,
+  BaguetteIcon,
+  CoffeeCupIcon,
+  CroissantIcon,
+  PeachTartIcon,
+  ShokupanIcon,
+} from '@/components/BakeryLineIcons';
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronDown,
-  Clock,
-  Cookie,
-  Croissant,
-  ChefHat,
-  Crown,
-  Flame,
-  Trophy,
-  Users,
-  Wheat,
   Check,
-  Sparkles,
+  Clock,
+  Users,
 } from 'lucide-react';
 
 interface RankingClientProps {
@@ -49,39 +47,43 @@ interface RankingClientProps {
   myIsInTop10: boolean;
 }
 
-function FallbackRankIcon({ level, className }: { level: number; className?: string }) {
+function BakeryRankIcon({ level, className }: { level: number; className?: string }) {
   switch (level) {
     case 1:
-      return <Cookie className={className} />;
+      return <WheatStalkIcon className={className} />;
     case 2:
-      return <Wheat className={className} />;
+      return <BaguetteIcon className={className} />;
     case 3:
-      return <ChefHat className={className} />;
+      return <CoffeeCupIcon className={className} />;
     case 4:
-      return <Croissant className={className} />;
+      return <CroissantIcon className={className} />;
     case 5:
-      return <Flame className={className} />;
+      return <PeachTartIcon className={className} />;
     case 6:
-      return <Crown className={className} />;
+      return <ShokupanIcon className={className} />;
     default:
-      return <Sparkles className={className} />;
+      return <ShokupanIcon className={className} />;
   }
 }
 
 function RankBadgeImage({
   tier,
   sizeClass = 'w-16 h-16',
-  iconClass = 'w-7 h-7',
+  iconClass = 'w-9 h-9',
+  isCurrent = false,
 }: {
   tier: RankTier;
   sizeClass?: string;
   iconClass?: string;
+  isCurrent?: boolean;
 }) {
   const [imgError, setImgError] = useState(false);
 
   return (
     <div
-      className={`relative rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 border-2 ${tier.bgClass} ${tier.borderClass} ${tier.textClass} ${sizeClass}`}
+      className={`relative rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 border ${tier.bgClass} ${
+        isCurrent ? `${tier.ringClass} border-2` : tier.borderClass
+      } ${sizeClass}`}
     >
       {!imgError ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -92,7 +94,7 @@ function RankBadgeImage({
           onError={() => setImgError(true)}
         />
       ) : (
-        <FallbackRankIcon level={tier.level} className={iconClass} />
+        <BakeryRankIcon level={tier.level} className={iconClass} />
       )}
     </div>
   );
@@ -115,10 +117,101 @@ function CompactRankPill({ orderCount }: { orderCount: number }) {
           onError={() => setImgError(true)}
         />
       ) : (
-        <FallbackRankIcon level={currentTier.level} className="w-3 h-3 flex-shrink-0" />
+        <BakeryRankIcon level={currentTier.level} className="w-3.5 h-3.5 flex-shrink-0" />
       )}
       <span>{currentTier.shortName}</span>
     </span>
+  );
+}
+
+function SoftAvatar({
+  src,
+  name,
+  sizeClass,
+  bgClass = 'bg-[#FFF5EE]',
+  textClass = 'text-[#8D6E63]',
+  initialSizeClass = 'text-sm',
+}: {
+  src: string | null;
+  name: string;
+  sizeClass: string;
+  bgClass?: string;
+  textClass?: string;
+  initialSizeClass?: string;
+}) {
+  return (
+    <div
+      className={`rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 ${bgClass} ${sizeClass}`}
+    >
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={name} className="w-full h-full object-cover" />
+      ) : (
+        <span className={`font-bold select-none ${textClass} ${initialSizeClass}`}>
+          {(name || 'M').trim().charAt(0).toUpperCase()}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function DaintyRibbonCrown({ className = 'w-6 h-5' }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 36 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M5 19 L3 7 L11.5 13 L18 4 L24.5 13 L33 7 L31 19 Z"
+        fill="#F7E5C4"
+        stroke="#B6915E"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <circle cx="3" cy="6.5" r="1.6" fill="#F7E5C4" stroke="#B6915E" strokeWidth="1.2" />
+      <circle cx="18" cy="3.5" r="1.8" fill="#FFD9CE" stroke="#B6915E" strokeWidth="1.2" />
+      <circle cx="33" cy="6.5" r="1.6" fill="#F7E5C4" stroke="#B6915E" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+function TinyCatEars({
+  fill = '#F7E7DF',
+  stroke = '#C59B8C',
+  className = 'w-14 h-5',
+}: {
+  fill?: string;
+  stroke?: string;
+  className?: string;
+}) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 64 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M8 19 L14 3 L26 14"
+        fill={fill}
+        stroke={stroke}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M56 19 L50 3 L38 14"
+        fill={fill}
+        stroke={stroke}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
@@ -140,7 +233,6 @@ export function RankingClient({
   const isAdmin = currentUser.role === 'ADMIN';
   const progress = getRankProgress(myOrderCount);
 
-  // Auto-scroll current rank into view on mobile
   useEffect(() => {
     if (step === 'ranks' && activeNodeRef.current && scrollContainerRef.current) {
       const container = scrollContainerRef.current;
@@ -157,7 +249,7 @@ export function RankingClient({
   const thirdPlace = topEntries.find((e) => e.rank === 3) || null;
   const restEntries = topEntries.filter((e) => e.rank >= 4);
 
-  const renderPodiumCircle = (
+  const renderPodiumSpot = (
     entry: RankedAgentEntry | null,
     position: 1 | 2 | 3
   ) => {
@@ -165,99 +257,118 @@ export function RankingClient({
     const isSecond = position === 2;
     const isMe = entry?.userId === currentUser.id;
 
-    const sizeClass = isFirst
-      ? 'w-28 h-28 sm:w-36 sm:h-36'
-      : 'w-22 h-22 sm:w-28 sm:h-28';
+    // Soft matte cafe palette — zero glow, zero neon, zero heavy shadow
+    const circleSize = isFirst
+      ? 'w-22 h-22 sm:w-28 sm:h-28'
+      : 'w-18 h-18 sm:w-22 sm:h-22';
 
-    const borderStyle = isFirst
-      ? 'border-[4px] border-[#F2CF66] shadow-[0_10px_28px_rgba(245,158,11,0.28)]'
+    const outerFrame = isFirst
+      ? 'p-1.5 bg-white border border-[#E6CDA3]'
       : isSecond
-        ? 'border-[3.5px] border-[#CBD5E1] shadow-[0_8px_22px_rgba(148,163,184,0.25)]'
-        : 'border-[3.5px] border-[#E0A98A] shadow-[0_8px_22px_rgba(197,134,100,0.25)]';
+        ? 'p-1.5 bg-white border border-[#DDD4CA]'
+        : 'p-1.5 bg-white border border-[#EBD2C5]';
 
-    const badgeColor = isFirst
-      ? 'bg-gradient-to-br from-[#FDE047] to-[#D97706] text-[#4E342E] border-white'
+    const avatarBg = isFirst
+      ? 'bg-[#FCF3E3]'
       : isSecond
-        ? 'bg-gradient-to-br from-[#F1F5F9] to-[#94A3B8] text-[#334155] border-white'
-        : 'bg-gradient-to-br from-[#FAD3BE] to-[#C27B57] text-white border-white';
+        ? 'bg-[#F5F1EC]'
+        : 'bg-[#FFF0EB]';
 
-    const wrapperLift = isFirst ? 'mb-4 sm:mb-8' : 'mt-6 sm:mt-10';
+    const avatarText = isFirst
+      ? 'text-[#9B7A4B]'
+      : isSecond
+        ? 'text-[#84786E]'
+        : 'text-[#B27B69]';
+
+    const pedestalStyle = isFirst
+      ? 'bg-[#FFF7EA] border-[#EEDBB8] pt-10 sm:pt-12 pb-5 min-h-[128px] sm:min-h-[144px]'
+      : isSecond
+        ? 'bg-[#FAF7F3] border-[#E8E0D7] pt-9 sm:pt-10 pb-4 min-h-[108px] sm:min-h-[120px]'
+        : 'bg-[#FFF4EE] border-[#F2D9CC] pt-9 sm:pt-10 pb-4 min-h-[98px] sm:min-h-[110px]';
+
+    const badgePillStyle = isFirst
+      ? 'bg-[#F7E8CA] text-[#846233] border-[#E6CDA3]'
+      : isSecond
+        ? 'bg-[#EFEAE4] text-[#6E6259] border-[#DDD4CA]'
+        : 'bg-[#FBE5DA] text-[#9A6652] border-[#ECC8B7]';
+
+    const orderTextStyle = isFirst ? 'text-[#8F6B3A]' : 'text-[#8D6E63]';
 
     return (
-      <div
-        className={`flex flex-col items-center text-center flex-1 min-w-0 ${wrapperLift}`}
-      >
-        {/* Top crown for 1st place */}
-        <div className="h-7 flex items-end justify-center mb-1">
-          {isFirst && (
-            <Crown className="w-6 h-6 sm:w-7 sm:h-7 text-[#D97706] drop-shadow-xs" />
+      <div className="flex flex-col items-center flex-1 min-w-0 justify-end">
+        {/* Subtle ornament above circle */}
+        <div className="h-6 flex items-end justify-center mb-0.5">
+          {isFirst ? (
+            <DaintyRibbonCrown className="w-7 h-5" />
+          ) : (
+            <TinyCatEars
+              className="w-12 h-4"
+              fill={isSecond ? '#F4F0EB' : '#FCECE5'}
+              stroke={isSecond ? '#C8BEB4' : '#DCB8A8'}
+            />
           )}
         </div>
 
-        {/* Large circular avatar */}
-        <div className="relative">
-          {entry ? (
-            <div className={`rounded-full overflow-hidden bg-white ${sizeClass} ${borderStyle}`}>
-              {entry.avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={entry.avatarUrl}
-                  alt={entry.profileName}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-[#FFF8F3] text-[#8D6E63] font-black text-2xl sm:text-3xl">
-                  {entry.profileName.charAt(0).toUpperCase()}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div
-              className={`rounded-full border-2 border-dashed border-[#E8DCCF] bg-[#FFFDF5] flex items-center justify-center text-[#BCAAA4] text-xs font-bold ${sizeClass}`}
-            >
-              ว่างอยู่
-            </div>
-          )}
+        {/* Clean matte circular avatar overlapping the soft pedestal */}
+        <div className="relative z-10 -mb-7 sm:-mb-8">
+          <div className={`rounded-full ${outerFrame}`}>
+            {entry ? (
+              <SoftAvatar
+                src={entry.avatarUrl}
+                name={entry.profileName}
+                sizeClass={circleSize}
+                bgClass={avatarBg}
+                textClass={avatarText}
+                initialSizeClass={isFirst ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'}
+              />
+            ) : (
+              <div
+                className={`rounded-full border border-dashed border-[#E2D6CA] bg-[#FFFDF9] flex items-center justify-center text-[#BCAAA4] text-[11px] font-medium ${circleSize}`}
+              >
+                ว่างอยู่
+              </div>
+            )}
+          </div>
 
-          {/* Rank Number Badge */}
+          {/* Cute soft rounded rank pill */}
           <span
-            className={`absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-7 h-7 sm:w-8 sm:h-8 rounded-full border-2 flex items-center justify-center font-black text-xs sm:text-sm shadow-sm ${badgeColor}`}
+            className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${badgePillStyle}`}
           >
-            {position}
+            No.{position}
           </span>
         </div>
 
-        {/* Name, Rank Pill & Orders */}
-        <div className="mt-5 w-full px-1 space-y-1">
+        {/* Soft matte cafe arch pedestal */}
+        <div
+          className={`w-full rounded-t-[1.75rem] rounded-b-2xl border px-2 sm:px-3 text-center flex flex-col items-center justify-start gap-1 ${pedestalStyle}`}
+        >
           {entry ? (
             <>
-              <div className="flex items-center justify-center gap-1 min-w-0">
+              <div className="flex items-center justify-center gap-1 max-w-full">
                 <p
-                  className={`font-black text-[#5D4037] truncate ${
-                    isFirst ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'
+                  className={`font-bold text-[#5D4037] truncate ${
+                    isFirst ? 'text-xs sm:text-sm' : 'text-[11px] sm:text-xs'
                   }`}
                 >
                   {entry.profileName}
                 </p>
                 {isMe && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#FFB4A2] text-[#4E342E] text-[9px] font-black flex-shrink-0">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#FFE8DF] text-[#9A5B47] border border-[#F3CBC0] text-[9px] font-bold flex-shrink-0">
                     คุณ
                   </span>
                 )}
               </div>
-              <div className="flex justify-center">
+
+              <div className="flex justify-center max-w-full overflow-hidden">
                 <CompactRankPill orderCount={entry.orderCount} />
               </div>
-              <p
-                className={`font-black ${
-                  isFirst ? 'text-[#D97706] text-xs sm:text-sm' : 'text-[#8D6E63] text-[11px] sm:text-xs'
-                }`}
-              >
+
+              <p className={`text-[11px] sm:text-xs font-bold pt-0.5 ${orderTextStyle}`}>
                 {entry.orderCount.toLocaleString()} ออเดอร์
               </p>
             </>
           ) : (
-            <p className="text-[11px] text-[#A1887F] font-medium">รอผู้ท้าชิง</p>
+            <p className="text-[11px] text-[#A1887F] font-medium pt-1">รอตัวแทน</p>
           )}
         </div>
       </div>
@@ -266,11 +377,11 @@ export function RankingClient({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF0EB] border border-[#FFD9CE] text-[#B5654D] text-[11px] font-bold">
-            <Trophy className="w-3.5 h-3.5 text-[#E5989B]" />
+      {/* Cozy Minimal Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 px-1">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFFDF8] border border-[#E8DCCF] text-[#8D6E63] text-[11px] font-bold">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#E5989B]" />
             <span>
               {quarter.label} • {quarter.thaiRangeLabel}
             </span>
@@ -278,416 +389,422 @@ export function RankingClient({
           <h1 className="text-2xl sm:text-3xl font-black text-[#5D4037] tracking-tight">
             {step === 'ranks' ? 'เส้นทางแรงค์ตัวแทน' : 'จัดอันดับตัวแทน Top 10%'}
           </h1>
-          <p className="text-xs sm:text-sm text-[#8D6E63] font-medium flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-[#E5989B] flex-shrink-0" />
+          <p className="text-xs text-[#8D6E63] font-medium flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-[#BCAAA4] flex-shrink-0" />
             <span>
-              รีแรงค์รอบถัดไป {quarter.nextResetLabel} (เหลืออีก {quarter.daysRemaining} วัน{' '}
+              รีแรงค์รอบถัดไป {quarter.nextResetLabel} (อีก {quarter.daysRemaining} วัน{' '}
               {quarter.hoursRemaining} ชม.)
             </span>
           </p>
         </div>
 
-        {/* Step Indicator Pills */}
-        <div className="inline-flex items-center p-1 rounded-full bg-white border border-[#E8DCCF] shadow-xs self-start sm:self-auto">
+        {/* Soft Minimal Segmented Switch */}
+        <div className="inline-flex items-center p-1 rounded-full bg-[#F5EDE4] border border-[#E8DCCF] self-start sm:self-auto">
           <button
             type="button"
             onClick={() => setStep('ranks')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
               step === 'ranks'
-                ? 'bg-[#FFB4A2] text-[#4E342E] shadow-xs'
-                : 'text-[#8D6E63] hover:text-[#5D4037]'
+                ? 'bg-white text-[#5D4037] border border-[#E8DCCF]'
+                : 'text-[#8D6E63] hover:text-[#5D4037] border border-transparent'
             }`}
           >
-            1. แรงค์ของฉัน
+            แรงค์ของฉัน
           </button>
           <button
             type="button"
             onClick={() => setStep('leaderboard')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
               step === 'leaderboard'
-                ? 'bg-[#FFB4A2] text-[#4E342E] shadow-xs'
-                : 'text-[#8D6E63] hover:text-[#5D4037]'
+                ? 'bg-white text-[#5D4037] border border-[#E8DCCF]'
+                : 'text-[#8D6E63] hover:text-[#5D4037] border border-transparent'
             }`}
           >
-            2. อันดับ Top 10%
+            อันดับ Top 10%
           </button>
         </div>
       </div>
 
       {/* ================================================================ */}
-      {/* STEP 1: HORIZONTAL RANK LADDER + "YOU ARE HERE" + PROGRESS BAR   */}
+      {/* STEP 1: COZY LEFT-TO-RIGHT RANK LADDER + PROGRESS BAR            */}
       {/* ================================================================ */}
       {step === 'ranks' && (
-        <div className="space-y-6">
-          <div className="miki-card bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-8 space-y-8 shadow-xs">
-            {/* Personal Status Summary */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#F5EBE1]">
-              <div className="flex items-center gap-3.5">
-                <AvatarWithFrame
-                  src={currentUser.avatarUrl}
-                  alt={currentUser.profileName}
-                  size="lg"
-                />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold text-[#E5989B]">
-                    แรงค์ปัจจุบันของคุณ ({quarter.label})
-                  </p>
-                  <h2 className="text-lg sm:text-xl font-black text-[#5D4037] truncate">
-                    {progress.currentTier.name}
-                  </h2>
-                  <p className="text-xs text-[#8D6E63] font-medium">
-                    {isAdmin
-                      ? 'บัญชีผู้ดูแลระบบ (ไม่ถูกนับรวมในการจัดอันดับตัวแทน)'
-                      : myRank
-                        ? `สะสม ${myOrderCount.toLocaleString()} ออเดอร์ • อันดับที่ ${myRank} จาก ${activeAgentsCount} คนที่มีออเดอร์`
-                        : `สะสม ${myOrderCount.toLocaleString()} ออเดอร์ในไตรมาสนี้`}
-                  </p>
-                </div>
-              </div>
+        <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-8 space-y-8 relative overflow-hidden">
+          {/* Very subtle cafe line-art watermark */}
+          <div className="absolute -right-6 -top-4 opacity-[0.1] pointer-events-none">
+            <WheatStalkIcon className="w-28 h-28" />
+          </div>
 
-              <div className="flex items-center gap-2 self-start sm:self-center">
-                <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#FFF8F3] border border-[#FFD9CE] text-xs font-bold text-[#5D4037]">
-                  <Users className="w-3.5 h-3.5 text-[#E5989B]" />
-                  <span>ตัวแทนทั้งหมด {totalAgents.toLocaleString()} คน</span>
-                </span>
+          {/* Personal Summary Row */}
+          <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#F2E9DF]">
+            <div className="flex items-center gap-3.5">
+              <div className="p-1 rounded-full bg-white border border-[#E8DCCF]">
+                <SoftAvatar
+                  src={currentUser.avatarUrl}
+                  name={currentUser.profileName}
+                  sizeClass="w-14 h-14 sm:w-16 sm:h-16"
+                  initialSizeClass="text-lg"
+                />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-[11px] font-bold text-[#E5989B]">
+                  แรงค์ปัจจุบันของคุณ
+                </p>
+                <h2 className="text-base sm:text-lg font-black text-[#5D4037] truncate">
+                  {progress.currentTier.name}
+                </h2>
+                <p className="text-xs text-[#8D6E63] font-medium">
+                  {isAdmin
+                    ? 'บัญชีผู้ดูแลระบบ (ไม่ถูกนับรวมในการจัดอันดับตัวแทน)'
+                    : myRank
+                      ? `สะสม ${myOrderCount.toLocaleString()} ออเดอร์ • อันดับที่ ${myRank} จาก ${activeAgentsCount} คนที่มีออเดอร์`
+                      : `สะสม ${myOrderCount.toLocaleString()} ออเดอร์ในไตรมาสนี้`}
+                </p>
               </div>
             </div>
 
-            {/* Horizontal Left-to-Right Rank Track */}
-            <div
-              ref={scrollContainerRef}
-              className="overflow-x-auto pb-3 -mx-2 px-2"
-            >
-              <div className="relative min-w-[680px] sm:min-w-0 pt-2 pb-2">
-                {/* Background connecting track line */}
-                <div className="absolute left-[8.33%] right-[8.33%] top-[91px] sm:top-[99px] h-1.5 rounded-full bg-[#F5EBE1] z-0">
-                  <div
-                    className={`h-full rounded-full bg-gradient-to-r ${progress.currentTier.barGradientClass} transition-all duration-500`}
-                    style={{ width: `${progress.overallTrackPercent}%` }}
-                  />
-                </div>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF8] border border-[#E8DCCF] text-xs font-medium text-[#8D6E63] self-start sm:self-center whitespace-nowrap">
+              <Users className="w-3.5 h-3.5 text-[#BCAAA4]" />
+              <span>ตัวแทนทั้งหมด {totalAgents.toLocaleString()} คน</span>
+            </span>
+          </div>
 
-                {/* 6 Ranks Left -> Right */}
-                <div className="relative z-10 grid grid-cols-6 gap-2 sm:gap-3">
-                  {RANK_TIERS.map((tier) => {
-                    const isCurrent = tier.level === progress.currentTier.level;
-                    const isAchieved = tier.level < progress.currentTier.level;
+          {/* Left-to-Right Rank Track */}
+          <div
+            ref={scrollContainerRef}
+            className="overflow-x-auto pb-2 -mx-2 px-2"
+          >
+            <div className="relative min-w-[680px] sm:min-w-0 pt-2 pb-2">
+              {/* Soft thin connecting line centered through circles */}
+              <div className="absolute left-[8.33%] right-[8.33%] top-[92px] sm:top-[100px] h-1 rounded-full bg-[#F2E9DF] z-0">
+                <div
+                  className="h-full rounded-full bg-[#EBB4A3] transition-all duration-500"
+                  style={{ width: `${progress.overallTrackPercent}%` }}
+                />
+              </div>
 
-                    return (
-                      <div
-                        key={tier.id}
-                        ref={isCurrent ? activeNodeRef : undefined}
-                        className="flex flex-col items-center text-center group"
-                      >
-                        {/* "You are here" pointer slot */}
-                        <div className="h-10 flex flex-col items-center justify-end mb-1.5">
-                          {isCurrent && (
-                            <div className="flex flex-col items-center">
-                              <span className="px-2.5 py-1 rounded-full bg-[#5D4037] text-[#FFFDF7] text-[10px] font-black whitespace-nowrap shadow-md">
-                                You are here
-                              </span>
-                              <ChevronDown className="w-4 h-4 text-[#5D4037] -mt-1" />
-                            </div>
-                          )}
-                        </div>
+              {/* 6 Ranks Left -> Right */}
+              <div className="relative z-10 grid grid-cols-6 gap-2 sm:gap-3">
+                {RANK_TIERS.map((tier) => {
+                  const isCurrent = tier.level === progress.currentTier.level;
+                  const isAchieved = tier.level < progress.currentTier.level;
 
-                        {/* Circular Rank Image / Fallback Icon (fixed-height slot keeps line dead-center) */}
-                        <div className="h-20 sm:h-24 flex items-center justify-center">
-                          <div className="relative">
-                            <div
-                              className={`rounded-full p-1 transition-all duration-300 ${
-                                isCurrent
-                                  ? `ring-4 ${tier.ringClass} bg-white shadow-[0_8px_24px_rgba(255,180,162,0.45)] scale-105`
-                                  : isAchieved
-                                    ? 'bg-white shadow-xs'
-                                    : 'bg-white/60 opacity-60 grayscale-[0.35]'
-                              }`}
-                            >
-                              <RankBadgeImage
-                                tier={tier}
-                                sizeClass={
-                                  isCurrent
-                                    ? 'w-16 h-16 sm:w-20 sm:h-20'
-                                    : 'w-14 h-14 sm:w-18 sm:h-18'
-                                }
-                                iconClass={
-                                  isCurrent
-                                    ? 'w-7 h-7 sm:w-8 sm:h-8'
-                                    : 'w-6 h-6 sm:w-7 sm:h-7'
-                                }
-                              />
-                            </div>
-
-                            {/* Checkmark badge for completed tiers */}
-                            {isAchieved && (
-                              <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#4ADE80] border-2 border-white flex items-center justify-center shadow-xs">
-                                <Check className="w-3 h-3 text-white stroke-[3]" />
-                              </span>
-                            )}
+                  return (
+                    <div
+                      key={tier.id}
+                      ref={isCurrent ? activeNodeRef : undefined}
+                      className="flex flex-col items-center text-center"
+                    >
+                      {/* Cute soft speech-bubble "You are here" marker */}
+                      <div className="h-10 flex flex-col items-center justify-end mb-1.5">
+                        {isCurrent && (
+                          <div className="relative flex flex-col items-center">
+                            <span className="px-2.5 py-1 rounded-full bg-[#FFF0EB] text-[#9A5B47] border border-[#F3CBC0] text-[10px] font-bold whitespace-nowrap">
+                              You are here
+                            </span>
+                            <span className="w-2 h-2 bg-[#FFF0EB] border-r border-b border-[#F3CBC0] rotate-45 -mt-1" />
                           </div>
-                        </div>
+                        )}
+                      </div>
 
-                        {/* Rank Name & Order Range underneath */}
-                        <div className="mt-3 px-1 space-y-0.5">
-                          <p
-                            className={`text-[11px] sm:text-xs leading-snug ${
+                      {/* Fixed-height circle slot keeps connecting line centered */}
+                      <div className="h-20 sm:h-24 flex items-center justify-center">
+                        <div className="relative">
+                          <div
+                            className={`rounded-full p-1 transition-all duration-200 bg-white ${
                               isCurrent
-                                ? 'font-black text-[#5D4037]'
+                                ? 'border border-[#F0CFC4]'
                                 : isAchieved
-                                  ? 'font-bold text-[#6D4C41]'
-                                  : 'font-semibold text-[#A1887F]'
+                                  ? 'border border-[#EFE6DC]'
+                                  : 'border border-transparent opacity-60'
                             }`}
                           >
-                            {tier.name}
-                          </p>
-                          <p className="text-[10px] font-bold text-[#8D6E63]">
-                            {tier.rangeLabel}
-                          </p>
+                            <RankBadgeImage
+                              tier={tier}
+                              isCurrent={isCurrent}
+                              sizeClass={
+                                isCurrent
+                                  ? 'w-16 h-16 sm:w-20 sm:h-20'
+                                  : 'w-14 h-14 sm:w-18 sm:h-18'
+                              }
+                              iconClass={
+                                isCurrent
+                                  ? 'w-10 h-10 sm:w-12 sm:h-12'
+                                  : 'w-8 h-8 sm:w-10 sm:h-10'
+                              }
+                            />
+                          </div>
+
+                          {/* Soft muted sage checkmark for completed ranks */}
+                          {isAchieved && (
+                            <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#D9E7DC] border-2 border-white flex items-center justify-center">
+                              <Check className="w-3 h-3 text-[#557A5E] stroke-[2.5]" />
+                            </span>
+                          )}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      {/* Rank Name & Range */}
+                      <div className="mt-2.5 px-1 space-y-0.5">
+                        <p
+                          className={`text-[11px] sm:text-xs leading-snug ${
+                            isCurrent
+                              ? 'font-bold text-[#5D4037]'
+                              : isAchieved
+                                ? 'font-semibold text-[#7A5E52]'
+                                : 'font-medium text-[#A69288]'
+                          }`}
+                        >
+                          {tier.name}
+                        </p>
+                        <p className="text-[10px] font-medium text-[#9A8479]">
+                          {tier.rangeLabel}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
+          </div>
 
-            {/* Percentage Progress Bar to Next Rank */}
-            <div className="p-5 sm:p-6 rounded-3xl bg-[#FFFDF8] border border-[#E8DCCF] space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="space-y-0.5">
-                  <p className="text-xs font-bold text-[#8D6E63]">
-                    {progress.isMaxRank
-                      ? 'ความคืบหน้าแรงค์สูงสุด'
-                      : `ความคืบหน้าสู่ ${progress.nextTier?.name}`}
-                  </p>
-                  <p className="text-sm sm:text-base font-black text-[#5D4037]">
-                    {progress.isMaxRank
-                      ? `ยอดเยี่ยมมาก คุณสะสมครบ ${myOrderCount.toLocaleString()} ออเดอร์แล้ว`
-                      : `อีก ${progress.ordersToNext.toLocaleString()} ออเดอร์ จะเลื่อนแรงค์ถัดไป`}
-                  </p>
-                </div>
-
-                <div className="flex items-baseline gap-1.5 self-start sm:self-end">
-                  <span className="text-2xl sm:text-3xl font-black text-[#E5989B] leading-none">
-                    {progress.progressPercent}%
-                  </span>
-                  {!progress.isMaxRank && progress.nextTier && (
-                    <span className="text-xs font-bold text-[#8D6E63]">
-                      ({myOrderCount}/{progress.nextTier.minOrders})
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Progress Bar */}
-              <div className="w-full h-4 rounded-full bg-[#F5EBE1] border border-[#E8DCCF]/80 overflow-hidden p-0.5">
-                <div
-                  className={`h-full rounded-full bg-gradient-to-r ${progress.currentTier.barGradientClass} transition-all duration-700 ease-out`}
-                  style={{ width: `${Math.max(progress.progressPercent, myOrderCount > 0 ? 3 : 0)}%` }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between text-[11px] font-bold text-[#8D6E63]">
-                <span>{progress.currentTier.shortName}</span>
-                <span>
+          {/* Minimal Cafe Progress Bar */}
+          <div className="p-5 sm:p-6 rounded-[1.5rem] bg-[#FFFDF8] border border-[#E8DCCF] space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-bold text-[#9A8479]">
                   {progress.isMaxRank
-                    ? 'ระดับสูงสุดของไตรมาส'
-                    : progress.nextTier?.shortName}
+                    ? 'ระดับสูงสุดประจำไตรมาส'
+                    : `ก้าวต่อไป: ${progress.nextTier?.name}`}
+                </p>
+                <p className="text-sm sm:text-base font-bold text-[#5D4037]">
+                  {progress.isMaxRank
+                    ? `สะสมครบ ${myOrderCount.toLocaleString()} ออเดอร์แล้ว เก่งมากเลย`
+                    : `อีก ${progress.ordersToNext.toLocaleString()} ออเดอร์ จะเลื่อนเป็นแรงค์ถัดไป`}
+                </p>
+              </div>
+
+              <div className="flex items-baseline gap-1.5 self-start sm:self-end">
+                <span className="text-2xl font-black text-[#D98B7C] leading-none">
+                  {progress.progressPercent}%
                 </span>
+                {!progress.isMaxRank && progress.nextTier && (
+                  <span className="text-xs font-medium text-[#9A8479]">
+                    ({myOrderCount}/{progress.nextTier.minOrders})
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Next Button -> Step 2 Leaderboard */}
-            <div className="flex flex-col items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setStep('leaderboard');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="miki-btn-primary px-10 py-3.5 text-sm sm:text-base inline-flex items-center gap-2.5 cursor-pointer"
-              >
-                <span>Next — ดูจัดอันดับ Top 10%</span>
-                <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5" />
-              </button>
-              <p className="text-[11px] text-[#A1887F] font-medium">
-                กด Next เพื่อดูอันดับที่ 1–3 และรายชื่อตัวแทน Top 10% ของเว็บ
-              </p>
+            {/* Slender flat matte bar */}
+            <div className="w-full h-3 rounded-full bg-[#F2E9DF] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ease-out ${
+                  progress.isMaxRank ? 'bg-[#D9BA84]' : 'bg-[#F2B5A5]'
+                }`}
+                style={{ width: `${Math.max(progress.progressPercent, myOrderCount > 0 ? 3 : 0)}%` }}
+              />
             </div>
+
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#9A8479]">
+              <span>{progress.currentTier.shortName}</span>
+              <span>
+                {progress.isMaxRank
+                  ? 'สูงสุดแล้ว'
+                  : progress.nextTier?.shortName}
+              </span>
+            </div>
+          </div>
+
+          {/* Soft Minimal Next Button */}
+          <div className="flex flex-col items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setStep('leaderboard');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-8 py-3 rounded-full bg-[#FFB4A2] hover:bg-[#FFA590] text-[#4E342E] font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <span>Next — ดูจัดอันดับ Top 10%</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <p className="text-[11px] text-[#A69288]">
+              กด Next เพื่อดู Top 3 และรายชื่อตัวแทน Top 10% ของร้าน
+            </p>
           </div>
         </div>
       )}
 
       {/* ================================================================ */}
-      {/* STEP 2: TOP 3 LARGE CIRCLES + TOP 10% ROW LIST                   */}
+      {/* STEP 2: CUTE MINIMAL CAFE TOP 3 + SOFT ROW LIST                  */}
       {/* ================================================================ */}
       {step === 'leaderboard' && (
         <div className="space-y-5">
-          {/* Action bar with Back button */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Top bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1">
             <button
               type="button"
               onClick={() => {
                 setStep('ranks');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="miki-btn-white px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-full bg-white hover:bg-[#FFF8F3] border border-[#E8DCCF] text-xs font-bold text-[#6D4C41] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>ย้อนกลับดูแรงค์ของฉัน</span>
+              <span>ย้อนกลับ</span>
             </button>
 
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#E8DCCF] text-xs font-bold text-[#6D4C41]">
-              <Users className="w-3.5 h-3.5 text-[#E5989B]" />
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF8] border border-[#E8DCCF] text-xs font-medium text-[#8D6E63]">
+              <Users className="w-3.5 h-3.5 text-[#BCAAA4]" />
               <span>
-                Top 10% ของเว็บ (แสดงสูงสุด {top10Limit} อันดับ จากตัวแทน {totalAgents} คน)
+                แสดงสูงสุด {top10Limit} อันดับแรก (Top 10% จาก {totalAgents} คน)
               </span>
             </span>
           </div>
 
-          {/* Main Leaderboard Card */}
-          <div className="miki-card bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-8 space-y-8 shadow-xs">
-            {/* TOP 1, 2, 3 — 3 Large Circles Podium */}
-            <div className="rounded-3xl bg-gradient-to-b from-[#FFF8F3] to-[#FFFDF8] border border-[#FFD9CE]/80 px-3 sm:px-8 pt-6 pb-7">
-              <div className="text-center mb-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#FFD9CE] text-[11px] font-black text-[#B5654D]">
-                  <Trophy className="w-3.5 h-3.5 text-[#D97706]" />
-                  <span>Top 3 ประจำไตรมาส {quarter.label}</span>
-                </span>
-              </div>
-
-              <div className="flex items-start justify-center gap-2 sm:gap-6 max-w-2xl mx-auto">
-                {/* 2nd Place (Left) */}
-                {renderPodiumCircle(secondPlace, 2)}
-                {/* 1st Place (Center, Largest) */}
-                {renderPodiumCircle(firstPlace, 1)}
-                {/* 3rd Place (Right) */}
-                {renderPodiumCircle(thirdPlace, 3)}
-              </div>
+          {/* Cute Cozy Top 3 Arch Podium Card */}
+          <div className="relative bg-white border border-[#E8DCCF] rounded-[2rem] px-3 sm:px-8 pt-6 pb-6 overflow-hidden">
+            {/* Delicate line-art bakery corner watermarks */}
+            <div className="absolute left-3 top-2 opacity-[0.14] pointer-events-none">
+              <WheatStalkIcon className="w-16 h-16 sm:w-20 sm:h-20" />
+            </div>
+            <div className="absolute right-3 top-3 opacity-[0.14] pointer-events-none">
+              <CroissantIcon className="w-14 h-14 sm:w-18 sm:h-18" />
             </div>
 
-            {/* Ranks 4, 5, 6 ... up to Top 10% — Row List */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-sm sm:text-base font-black text-[#5D4037]">
-                  อันดับถัดมา (Top 10%)
-                </h2>
-                <span className="text-[11px] font-bold text-[#8D6E63]">
-                  {restEntries.length > 0
-                    ? `อันดับ 4–${restEntries[restEntries.length - 1].rank}`
-                    : 'ยังไม่มีรายการเพิ่มเติม'}
-                </span>
-              </div>
+            <div className="relative text-center mb-5 space-y-1">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF6F1] border border-[#F5DDD3] text-[11px] font-bold text-[#9A6652]">
+                <span>Top 3 ประจำไตรมาส {quarter.label}</span>
+              </span>
+            </div>
 
-              {restEntries.length > 0 ? (
-                <div className="space-y-2.5">
-                  {restEntries.map((entry) => {
-                    const isMe = entry.userId === currentUser.id;
-                    return (
+            <div className="relative flex items-end justify-center gap-2 sm:gap-5 max-w-2xl mx-auto">
+              {renderPodiumSpot(secondPlace, 2)}
+              {renderPodiumSpot(firstPlace, 1)}
+              {renderPodiumSpot(thirdPlace, 3)}
+            </div>
+          </div>
+
+          {/* Ranks 4..Top 10% Soft Cafe List */}
+          <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between px-1 pb-2 border-b border-[#F2E9DF]">
+              <h2 className="text-sm font-bold text-[#5D4037]">
+                อันดับถัดมา (Top 10%)
+              </h2>
+              <span className="text-[11px] font-medium text-[#9A8479]">
+                {restEntries.length > 0
+                  ? `อันดับ 4–${restEntries[restEntries.length - 1].rank}`
+                  : 'ยังไม่มีรายการเพิ่มเติม'}
+              </span>
+            </div>
+
+            {restEntries.length > 0 ? (
+              <div className="space-y-2">
+                {restEntries.map((entry) => {
+                  const isMe = entry.userId === currentUser.id;
+                  return (
+                    <div
+                      key={entry.userId}
+                      className={`flex items-center gap-3 sm:gap-4 px-3.5 py-3 rounded-2xl border transition-colors ${
+                        isMe
+                          ? 'bg-[#FFF5F0] border-[#F0C8BC]'
+                          : 'bg-[#FFFDF9] border-[#EFE6DC] hover:bg-[#FAF6F0]'
+                      }`}
+                    >
+                      {/* Clean flat rank number */}
                       <div
-                        key={entry.userId}
-                        className={`flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-2xl border transition-all ${
+                        className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0 border ${
                           isMe
-                            ? 'bg-[#FFF8F3] border-[#FFB4A2] shadow-[0_4px_16px_rgba(255,180,162,0.22)]'
-                            : 'bg-[#FFFDF8] border-[#E8DCCF] hover:bg-[#FFF8F3]/60'
+                            ? 'bg-[#FFE8DF] text-[#9A5B47] border-[#F0C8BC]'
+                            : 'bg-white text-[#8D6E63] border-[#E8DCCF]'
                         }`}
                       >
-                        {/* Rank Number */}
-                        <div
-                          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center font-black text-xs sm:text-sm flex-shrink-0 border ${
-                            isMe
-                              ? 'bg-[#FFB4A2] text-[#4E342E] border-[#FFA28D]'
-                              : 'bg-white text-[#6D4C41] border-[#E8DCCF]'
-                          }`}
-                        >
-                          {entry.rank}
-                        </div>
+                        {entry.rank}
+                      </div>
 
-                        {/* Avatar */}
-                        <AvatarWithFrame
-                          src={entry.avatarUrl}
-                          alt={entry.profileName}
-                          size="sm"
-                        />
+                      <SoftAvatar
+                        src={entry.avatarUrl}
+                        name={entry.profileName}
+                        sizeClass="w-10 h-10 border border-[#E8DCCF]"
+                        initialSizeClass="text-sm"
+                      />
 
-                        {/* Name & Rank Pill */}
-                        <div className="flex-1 min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <p className="text-xs sm:text-sm font-black text-[#5D4037] truncate">
-                              {entry.profileName}
-                            </p>
-                            {isMe && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-[#FFB4A2] text-[#4E342E] text-[9px] font-black flex-shrink-0">
-                                คุณ
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[10px] font-mono text-[#A1887F]">
-                              @{entry.maskedUsername}
-                            </span>
-                            <CompactRankPill orderCount={entry.orderCount} />
-                          </div>
-                        </div>
-
-                        {/* Order Count */}
-                        <div className="text-right flex-shrink-0">
-                          <p className="text-sm sm:text-base font-black text-[#5D4037] leading-tight">
-                            {entry.orderCount.toLocaleString()}
+                      <div className="flex-1 min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="text-xs sm:text-sm font-bold text-[#5D4037] truncate">
+                            {entry.profileName}
                           </p>
-                          <p className="text-[10px] font-bold text-[#8D6E63]">ออเดอร์</p>
+                          {isMe && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#FFE8DF] text-[#9A5B47] border border-[#F3CBC0] text-[9px] font-bold flex-shrink-0">
+                              คุณ
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-mono text-[#A69288]">
+                            @{entry.maskedUsername}
+                          </span>
+                          <CompactRankPill orderCount={entry.orderCount} />
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-dashed border-[#E8DCCF] bg-[#FFFDF8] p-6 text-center text-xs text-[#8D6E63] font-medium">
-                  {topEntries.length <= 3
-                    ? `ตอนนี้มีตัวแทนที่ติดอันดับ Top 10% อยู่ ${topEntries.length} คน มาปั้นยอดเพื่อชิงพื้นที่อันดับต่อไปกันเลย`
-                    : 'ยังไม่มีข้อมูลอันดับเพิ่มเติมในไตรมาสนี้'}
-                </div>
-              )}
-            </div>
+
+                      <div className="text-right flex-shrink-0">
+                        <p className="text-sm font-bold text-[#5D4037] leading-tight">
+                          {entry.orderCount.toLocaleString()}
+                        </p>
+                        <p className="text-[10px] font-medium text-[#9A8479]">ออเดอร์</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-[#E8DCCF] bg-[#FFFDF9] p-6 text-center text-xs text-[#9A8479] font-medium">
+                {topEntries.length <= 3
+                  ? `ตอนนี้มีตัวแทนติดอันดับ Top 10% อยู่ ${topEntries.length} คน มาปั้นยอดเพื่อขึ้นอันดับต่อไปกันเลย`
+                  : 'ยังไม่มีข้อมูลอันดับเพิ่มเติมในไตรมาสนี้'}
+              </div>
+            )}
 
             {/* Current User Summary Row (only when outside Top 10% and not Admin) */}
             {!isAdmin && !myIsInTop10 && (
-              <div className="pt-4 border-t border-[#F5EBE1] space-y-2">
-                <p className="text-[11px] font-bold text-[#8D6E63] px-1">
-                  ตำแหน่งปัจจุบันของคุณ
+              <div className="pt-4 border-t border-[#F2E9DF] space-y-2">
+                <p className="text-[11px] font-bold text-[#9A8479] px-1">
+                  ตำแหน่งของคุณตอนนี้
                 </p>
-                <div className="flex items-center gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-2xl border border-[#FFB4A2] bg-[#FFF8F3]">
-                  <div className="px-2.5 h-8 sm:h-9 rounded-full bg-[#FFB4A2] text-[#4E342E] flex items-center justify-center font-black text-xs flex-shrink-0">
+                <div className="flex items-center gap-3 sm:gap-4 px-3.5 py-3 rounded-2xl border border-[#F0C8BC] bg-[#FFF5F0]">
+                  <div className="px-2.5 h-8 rounded-full bg-[#FFE8DF] border border-[#F0C8BC] text-[#9A5B47] flex items-center justify-center font-bold text-xs flex-shrink-0">
                     {myRank ? `#${myRank}` : '-'}
                   </div>
-                  <AvatarWithFrame
+                  <SoftAvatar
                     src={currentUser.avatarUrl}
-                    alt={currentUser.profileName}
-                    size="sm"
+                    name={currentUser.profileName}
+                    sizeClass="w-10 h-10 border border-[#E8DCCF]"
+                    initialSizeClass="text-sm"
                   />
                   <div className="flex-1 min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-xs sm:text-sm font-black text-[#5D4037] truncate">
+                      <p className="text-xs sm:text-sm font-bold text-[#5D4037] truncate">
                         {currentUser.profileName}
                       </p>
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#5D4037] text-white text-[9px] font-bold flex-shrink-0">
+                      <span className="px-1.5 py-0.5 rounded-full bg-white text-[#9A5B47] border border-[#F0C8BC] text-[9px] font-bold flex-shrink-0">
                         คุณ
                       </span>
                     </div>
                     <CompactRankPill orderCount={myOrderCount} />
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <p className="text-sm sm:text-base font-black text-[#5D4037] leading-tight">
+                    <p className="text-sm font-bold text-[#5D4037] leading-tight">
                       {myOrderCount.toLocaleString()}
                     </p>
-                    <p className="text-[10px] font-bold text-[#8D6E63]">ออเดอร์</p>
+                    <p className="text-[10px] font-medium text-[#9A8479]">ออเดอร์</p>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Reset Rules Note */}
-            <p className="text-center text-[11px] text-[#A1887F] font-medium pt-2 border-t border-[#F5EBE1]">
+            <p className="text-center text-[11px] text-[#A69288] font-medium pt-3 border-t border-[#F2E9DF]">
               นับเฉพาะออเดอร์ที่สำเร็จภายในไตรมาส (Q1: ม.ค.–มี.ค., Q2: เม.ย.–มิ.ย., Q3: ก.ค.–ก.ย., Q4: ต.ค.–ธ.ค.) ตามเวลาประเทศไทย และรีแรงค์อัตโนมัติทุกต้นไตรมาส
             </p>
           </div>
