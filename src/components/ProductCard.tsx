@@ -22,7 +22,8 @@ export function ProductCard({
   const [modalOpen, setModalOpen] = useState(false);
 
   const isAvailable = product.availableSlotsCount > 0;
-  const isAgent = user?.role === 'AGENT' || user?.role === 'ADMIN';
+  const isAgent =
+    user?.role === 'ADMIN' || (user?.role === 'AGENT' && user?.isVerified === true);
 
   return (
     <>
@@ -119,16 +120,9 @@ export function ProductCard({
               </div>
             ) : (
               <div>
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-[#8D6E63] font-medium">ราคาปกติ</span>
-                  {product.retailPrice && product.retailPrice > product.price && (
-                    <span className="text-[10px] font-bold text-[#E5989B] bg-[#FFF0EB] px-1.5 py-0.2 rounded-md">
-                      สมัครตัวแทน {product.price.toLocaleString()} ฿
-                    </span>
-                  )}
-                </div>
+                <span className="text-[10px] text-[#8D6E63] font-medium block">ราคาหน้าร้าน</span>
                 <span className="text-lg sm:text-xl font-black text-[#5D4037]">
-                  {(product.retailPrice || product.price).toLocaleString()} ฿
+                  {(product.retailPrice && product.retailPrice > 0 ? product.retailPrice : product.price).toLocaleString()} ฿
                 </span>
               </div>
             )}

@@ -95,6 +95,8 @@ export const getCurrentUser = cache(async () => {
         avatarUrl: true,
         frameTheme: true,
         frameAccessory: true,
+        isVerified: true,
+        verifiedAt: true,
       },
     });
 

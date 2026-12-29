@@ -112,16 +112,6 @@ function LoginForm() {
           </button>
         </div>
       </div>
-
-      <div className="text-center pt-2">
-        <span className="text-xs text-[#8D6E63]">ยังไม่มีบัญชีสมาชิก? </span>
-        <Link
-          href="/register"
-          className="text-xs font-bold text-[#FFB4A2] hover:underline"
-        >
-          สมัครสมาชิกที่นี่
-        </Link>
-      </div>
     </div>
   );
 }

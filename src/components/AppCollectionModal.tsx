@@ -29,7 +29,8 @@ export function AppCollectionModal({
 }: AppCollectionModalProps) {
   if (!isOpen) return null;
 
-  const isAgent = user?.role === 'AGENT' || user?.role === 'ADMIN';
+  const isAgent =
+    user?.role === 'ADMIN' || (user?.role === 'AGENT' && user?.isVerified === true);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -136,12 +137,12 @@ export function AppCollectionModal({
                 <div className="flex items-center justify-between sm:justify-end gap-3.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#F5EBE1]">
                   <div className="text-left sm:text-right">
                     <span className="text-[10px] text-[#8D6E63] font-bold block">
-                      {isAgent ? 'ราคาส่งตัวแทน' : 'ราคา'}
+                      {isAgent ? 'ราคาส่งตัวแทน' : 'ราคาหน้าร้าน'}
                     </span>
                     <span className="text-base sm:text-lg font-black text-[#5D4037] group-hover:text-[#E5989B] transition-colors">
-                      ฿{p.price.toFixed(2)}
+                      ฿{(isAgent ? p.price : p.retailPrice && p.retailPrice > 0 ? p.retailPrice : p.price).toFixed(2)}
                     </span>
-                    {isAgent && p.retailPrice && (
+                    {isAgent && p.retailPrice && p.retailPrice > p.price && (
                       <span className="text-[10px] text-[#8D6E63] line-through block -mt-1">
                         ปลีก ฿{p.retailPrice.toFixed(2)}
                       </span>

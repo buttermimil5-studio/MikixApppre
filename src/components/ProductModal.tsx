@@ -77,9 +77,15 @@ export function ProductModal({
   const [guestError, setGuestError] = useState<string | null>(null);
   const [copiedBankInfo, setCopiedBankInfo] = useState(false);
 
-  const isAgent = user?.role === 'AGENT' || user?.role === 'ADMIN';
-  const baseEffectivePrice = isAgent ? product.price : (product.retailPrice || product.price);
-  const baseRetailPrice = product.retailPrice || product.price;
+  const isAgent =
+    user?.role === 'ADMIN' || (user?.role === 'AGENT' && user?.isVerified === true);
+  const baseEffectivePrice = isAgent
+    ? product.price
+    : product.retailPrice && product.retailPrice > 0
+      ? product.retailPrice
+      : product.price;
+  const baseRetailPrice =
+    product.retailPrice && product.retailPrice > 0 ? product.retailPrice : product.price;
 
   const addonPrice = (product.addonEnabled && selectedAddon) ? (product.addonPrice || 0) : 0;
   const effectivePrice = baseEffectivePrice + addonPrice;
@@ -493,7 +499,7 @@ export function ProductModal({
                     href="/register"
                     className="w-full py-3 rounded-full text-center text-xs font-bold bg-[#FFB4A2] text-[#4E342E] hover:bg-[#FFA28D] active:scale-95 transition-all shadow-xs"
                   >
-                    สมัครตัวแทนเพื่อบันทึกประวัติ & รับราคาส่ง
+                    สมัครสมาชิกเพื่อบันทึกประวัติการซื้อ
                   </Link>
                 ) : (
                   <Link
@@ -734,18 +740,12 @@ export function ProductModal({
                       <div>
                         <div className="flex items-baseline gap-2">
                           <span className="text-xl font-black text-[#5D4037]">
-                            {(product.retailPrice || product.price).toLocaleString()} ฿
+                            {(product.retailPrice && product.retailPrice > 0 ? product.retailPrice : product.price).toLocaleString()} ฿
                           </span>
                           <span className="text-xs text-[#8D6E63] font-medium">
-                            / {product.durationDays} วัน (ราคาปกติ)
+                            / {product.durationDays} วัน (ราคาหน้าร้าน)
                           </span>
                         </div>
-                        {product.retailPrice && product.retailPrice > product.price && (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 mt-1 rounded-full bg-[#FFF0EB] border border-[#FFD9CE] text-[11px] font-bold text-[#E5989B]">
-                            <span>⚡ สมัครตัวแทน เหลือเพียง {product.price.toLocaleString()} ฿</span>
-                            <span className="text-[#8D6E63] font-normal">(ประหยัด {(product.retailPrice - product.price).toLocaleString()} ฿)</span>
-                          </div>
-                        )}
                       </div>
                     )}
                   </div>
@@ -1012,17 +1012,9 @@ export function ProductModal({
                       <span>
                         {product.availableSlotsCount <= 0
                           ? 'สินค้าหมดชั่วคราว'
-                          : `⚡ ซื้อด่วนในราคาปกติ (${retailPrice.toLocaleString()} ฿) ไม่ต้องสมัครสมาชิก`}
+                          : `ซื้อด่วนราคาหน้าร้าน (${retailPrice.toLocaleString()} ฿) ไม่ต้องสมัครสมาชิก`}
                       </span>
                     </button>
-
-                    <Link
-                      href="/register"
-                      className="w-full py-2.5 rounded-full text-xs font-bold bg-[#FFF0EB] text-[#E5989B] border border-[#FFD9CE] hover:bg-[#FFE8E0] transition-all flex items-center justify-center gap-2 shadow-2xs"
-                    >
-                      <UserCheck className="w-4 h-4" />
-                      <span>สมัครตัวแทนเพื่อรับราคาส่ง ({product.price.toLocaleString()} ฿)</span>
-                    </Link>
 
                     <Link
                       href="/login?redirect=/"

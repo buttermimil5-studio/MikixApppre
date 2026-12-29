@@ -4,6 +4,7 @@ import { Navbar } from '@/components/Navbar';
 import { StoreHero } from '@/components/StoreHero';
 import { ProductCatalog } from '@/components/ProductCatalog';
 import { ShokupanIcon } from '@/components/BakeryLineIcons';
+import { VerifyAgentBanner } from '@/components/VerifyAgentBanner';
 import { getStoreDataCached } from '@/lib/storeCache';
 
 export const revalidate = 15;
@@ -31,11 +32,16 @@ export default async function HomePage() {
     const appGroup = groupMatch && groupMatch[1]?.trim() ? groupMatch[1].trim() : null;
     const cleanRules = rawRules.replace(/<!--group:.*?-->\r?\n?/, '').trim();
 
+    const isAgentUser =
+      user?.role === 'ADMIN' || (user?.role === 'AGENT' && user?.isVerified === true);
+    const effectiveRetailPrice =
+      p.retailPrice && p.retailPrice > 0 ? p.retailPrice : p.price;
+
     return {
       id: p.id,
       name: p.name,
       imageUrl: p.imageUrl,
-      price: p.price,
+      price: isAgentUser ? p.price : effectiveRetailPrice,
       retailPrice: p.retailPrice,
       durationDays: p.durationDays,
       rules: cleanRules,
@@ -61,6 +67,13 @@ export default async function HomePage() {
       <Navbar initialUser={user} storeSetting={storeSetting} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+        {user && user.role === 'AGENT' && user.isVerified === false && (
+          <VerifyAgentBanner
+            username={user.username}
+            contactLine={storeSetting?.contactLine}
+          />
+        )}
+
         {/* Store Cover, Logo, Announcements & Status */}
         <StoreHero storeSetting={storeSetting} contacts={contacts} />
 

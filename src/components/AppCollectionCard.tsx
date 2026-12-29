@@ -18,10 +18,13 @@ export function AppCollectionCard({
   user,
   onClick,
 }: AppCollectionCardProps) {
-  const isAgent = user?.role === 'AGENT' || user?.role === 'ADMIN';
+  const isAgent =
+    user?.role === 'ADMIN' || (user?.role === 'AGENT' && user?.isVerified === true);
 
-  // Find lowest price
-  const prices = products.map((p) => p.price);
+  // Find lowest price based on visitor role (guest sees retail price, agent sees wholesale price)
+  const prices = products.map((p) =>
+    isAgent ? p.price : p.retailPrice && p.retailPrice > 0 ? p.retailPrice : p.price
+  );
   const minPrice = Math.min(...prices);
 
   // Total available slots
@@ -119,7 +122,7 @@ export function AppCollectionCard({
       <div className="mt-4 pt-3.5 border-t border-[#F5EBE1] flex items-center justify-between">
         <div>
           <span className="text-[10px] text-[#8D6E63] font-bold block">
-            {isAgent ? 'ราคาส่งเริ่มต้น' : 'ราคาเริ่มต้น'}
+            {isAgent ? 'ราคาส่งเริ่มต้น' : 'ราคาหน้าร้านเริ่มต้น'}
           </span>
           <div className="flex items-baseline gap-1">
             <span className="text-xs font-bold text-[#8D6E63]">เริ่มต้น</span>

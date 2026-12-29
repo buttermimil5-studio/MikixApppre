@@ -17,16 +17,28 @@ model User {
   profileName    String             @default("ตัวแทนพรีเมียม")
   salesChannel   String?            // เช่น IG: @miki.store, LINE: @miki
   avatarUrl      String?
-  frameTheme     String             @default("BUNNY") // BUNNY, BEAR, DEFAULT
-  frameAccessory String             @default("BOW")   // BOW, CREAM, CHERRY, NONE
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
+  frameTheme              String             @default("BUNNY") // BUNNY, BEAR, DEFAULT
+  frameAccessory          String             @default("BOW")   // BOW, CREAM, CHERRY, NONE
+  isVerified              Boolean            @default(true)
+  verifiedAt              DateTime?
+  referralCode            String?            @unique
+  referredById            String?
+  referredBy              User?              @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals               User[]             @relation("UserReferrals")
+  referralCodeUsedAt      DateTime?
+  referralRewardGranted   Boolean            @default(false)
+  referralRewardGrantedAt DateTime?
+  referralMilestoneClaimed Int               @default(0)
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
 
-  orders         Order[]
-  topups         TopupTransaction[]
-  auditLogs      AuditLog[]
-  userBadges     UserBadge[]
-  giftRewards    GiftReward[]
+  orders                  Order[]
+  topups                  TopupTransaction[]
+  auditLogs               AuditLog[]
+  userBadges              UserBadge[]
+  giftRewards             GiftReward[]
+
+  @@index([referredById])
 }
 
 model Category {
@@ -323,6 +335,17 @@ model GiftReward {
   @@index([userId, status])
   @@index([status])
   @@index([createdAt])
+}
+
+model InventoryGoal {
+  id          String   @id @default(cuid())
+  title       String
+  productIds  String   @default("[]") // JSON array of Product IDs
+  targetCount Int      @default(10)
+  note        String   @default("")
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 

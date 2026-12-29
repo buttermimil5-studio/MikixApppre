@@ -36,6 +36,7 @@ import {
   deleteMusicTrackAction,
   toggleMusicTrackAction,
   adminResetUserPasswordAction,
+  setUserVerificationAction,
   createCategoryAction,
   updateCategoryAction,
   deleteCategoryAction,
@@ -81,10 +82,12 @@ import {
   EyeOff,
   Award,
   Gift,
+  Target,
 } from 'lucide-react';
 import { isYouTubeUrl, extractYouTubeVideoId } from '@/lib/youtube';
 import { BadgesTab } from './BadgesTab';
 import { GiftsTab } from './GiftsTab';
+import { GoalsTab } from './GoalsTab';
 import { MonthlyReportCard } from './MonthlyReportCard';
 
 interface AdminClientProps {
@@ -117,7 +120,7 @@ export function AdminClient({
   initialMusicTracks = [],
 }: AdminClientProps) {
   const [activeTab, setActiveTab] = useState<
-    'DASHBOARD' | 'ORDERS' | 'STOCKS' | 'PRODUCTS' | 'USERS' | 'SLIPS' | 'BANK_ACCOUNTS' | 'MUSIC' | 'BADGES' | 'GIFTS' | 'SETTINGS' | 'LOGS'
+    'DASHBOARD' | 'ORDERS' | 'STOCKS' | 'GOALS' | 'PRODUCTS' | 'USERS' | 'SLIPS' | 'BANK_ACCOUNTS' | 'MUSIC' | 'BADGES' | 'GIFTS' | 'SETTINGS' | 'LOGS'
   >('DASHBOARD');
 
   const [stats, setStats] = useState(initialStats);
@@ -156,6 +159,8 @@ export function AdminClient({
   const [stockStatusFilter, setStockStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SERVICING' | 'FULL' | 'ARCHIVED'>('ALL');
   const [orderSearchQuery, setOrderSearchQuery] = useState('');
   const [userSearchQuery, setUserSearchQuery] = useState('');
+  const [userVerifyFilter, setUserVerifyFilter] = useState<'ALL' | 'PENDING' | 'VERIFIED'>('ALL');
+  const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
   const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED'>('ALL');
   const [visibleStocksCount, setVisibleStocksCount] = useState(10);
   const [visibleOrdersCount, setVisibleOrdersCount] = useState(10);
@@ -469,6 +474,7 @@ export function AdminClient({
     { id: 'DASHBOARD', label: 'แดชบอร์ดสรุป', icon: BarChart3 },
     { id: 'ORDERS', label: 'ตัดสต็อก & คำสั่งซื้อ', icon: ShoppingBag },
     { id: 'STOCKS', label: 'สต็อก & คิวเปลี่ยนรหัส', icon: Package },
+    { id: 'GOALS', label: 'เป้าหมายสต็อก', icon: Target },
     { id: 'PRODUCTS', label: 'สินค้า & หมวดหมู่', icon: Layers },
     { id: 'USERS', label: 'สมาชิก & ปรับเครดิต', icon: Users },
     { id: 'SLIPS', label: 'ตรวจสอบสลิป', icon: CreditCard },
@@ -1316,7 +1322,16 @@ export function AdminClient({
     );
   });
 
+  const pendingVerifyCount = users.filter(
+    (u) => u.role === 'AGENT' && u.isVerified === false
+  ).length;
+
   const filteredUsers = users.filter((u) => {
+    if (userVerifyFilter === 'PENDING') {
+      if (u.role !== 'AGENT' || u.isVerified !== false) return false;
+    } else if (userVerifyFilter === 'VERIFIED') {
+      if (u.isVerified === false) return false;
+    }
     if (!userSearchQuery.trim()) return true;
     const q = userSearchQuery.trim().toLowerCase();
     return (
@@ -1326,6 +1341,30 @@ export function AdminClient({
       u.role?.toLowerCase().includes(q)
     );
   });
+
+  const handleToggleVerifyUser = async (targetUser: any, nextVerified: boolean) => {
+    setVerifyingUserId(targetUser.id);
+    try {
+      const res = await setUserVerificationAction(targetUser.id, nextVerified);
+      if (res.success) {
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === targetUser.id
+              ? {
+                  ...u,
+                  isVerified: nextVerified,
+                  verifiedAt: nextVerified ? new Date().toISOString() : null,
+                }
+              : u
+          )
+        );
+      } else {
+        alert(res.error || 'ไม่สามารถเปลี่ยนสถานะยืนยันได้');
+      }
+    } finally {
+      setVerifyingUserId(null);
+    }
+  };
 
   const displayedStocks = filteredStocks.slice(0, visibleStocksCount);
   const displayedOrders = filteredOrders.slice(0, visibleOrdersCount);
@@ -2609,6 +2648,35 @@ export function AdminClient({
             </p>
           )}
 
+          {/* Verification Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: 'ALL', label: `ทั้งหมด (${users.length})` },
+                { id: 'PENDING', label: `รอยืนยัน (${pendingVerifyCount})` },
+                {
+                  id: 'VERIFIED',
+                  label: `ยืนยันแล้ว (${users.length - pendingVerifyCount})`,
+                },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setUserVerifyFilter(f.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                  userVerifyFilter === f.id
+                    ? f.id === 'PENDING'
+                      ? 'bg-[#FFF0EB] text-[#9A5B47] border-[#EDC2B4]'
+                      : 'bg-[#FFB4A2] text-[#4E342E] border-[#FFB4A2]'
+                    : 'bg-white text-[#6D4C41] border-[#E8DCCF] hover:border-[#FFCDB2]'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
           <div className="miki-card p-6 bg-white border border-[#E8DCCF] overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
@@ -2629,9 +2697,22 @@ export function AdminClient({
                       <div className="text-[11px] text-[#8D6E63]">@{u.username}</div>
                     </td>
                     <td className="py-3">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF8F3] text-[#E5989B] border border-[#FFD9CE]">
-                        {u.role}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF8F3] text-[#E5989B] border border-[#FFD9CE]">
+                          {u.role}
+                        </span>
+                        {u.role === 'AGENT' && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              u.isVerified === false
+                                ? 'bg-[#FFF0EB] text-[#9A5B47] border-[#F3CBC0]'
+                                : 'bg-[#E5EFE8] text-[#4B6B58] border-[#CFE0D4]'
+                            }`}
+                          >
+                            {u.isVerified === false ? 'รอยืนยัน' : 'ยืนยันแล้ว'}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 text-[#6D4C41]">{u.salesChannel || '-'}</td>
                     <td className="py-3 font-black text-[#E5989B] text-sm">
@@ -2644,7 +2725,25 @@ export function AdminClient({
                       )}
                     </td>
                     <td className="py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                        {u.role === 'AGENT' && (
+                          <button
+                            type="button"
+                            disabled={verifyingUserId === u.id}
+                            onClick={() => handleToggleVerifyUser(u, u.isVerified === false)}
+                            className={`px-2.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                              u.isVerified === false
+                                ? 'bg-[#E5EFE8] text-[#4B6B58] border-[#CFE0D4] hover:bg-[#D7E7DC]'
+                                : 'bg-white text-[#8D6E63] border-[#E8DCCF] hover:bg-[#FFF0EB] hover:text-[#9A5B47]'
+                            }`}
+                          >
+                            {verifyingUserId === u.id
+                              ? 'กำลังบันทึก...'
+                              : u.isVerified === false
+                                ? 'ยืนยันตัวแทน'
+                                : 'ยกเลิกยืนยัน'}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -3337,6 +3436,8 @@ export function AdminClient({
       )}
 
       {/* TAB 7: AUDIT LOGS */}
+      {activeTab === 'GOALS' && <GoalsTab />}
+
       {activeTab === 'BADGES' && <BadgesTab />}
 
       {activeTab === 'GIFTS' && <GiftsTab />}

@@ -77,11 +77,14 @@ export async function purchaseProductAction(
       return { success: false, error: 'สินค้านี้ไม่พร้อมจำหน่าย หรือถูกปิดการขายชั่วคราว' };
     }
 
-    // Determine price based on user role (AGENT/ADMIN get wholesale price, others get retail price)
-    const basePrice =
-      user.role === 'AGENT' || user.role === 'ADMIN'
-        ? product.price
-        : product.retailPrice || product.price;
+    // Determine price based on verified agent status (only ADMIN or verified AGENT get wholesale price)
+    const isVerifiedAgent =
+      user.role === 'ADMIN' || (user.role === 'AGENT' && user.isVerified === true);
+    const basePrice = isVerifiedAgent
+      ? product.price
+      : product.retailPrice && product.retailPrice > 0
+        ? product.retailPrice
+        : product.price;
 
     const addonPrice = (includeAddon && product.addonEnabled) ? (product.addonPrice || 0) : 0;
     const effectivePrice = basePrice + addonPrice;
@@ -199,6 +202,35 @@ export async function purchaseProductAction(
         },
       });
 
+      // First-order referral bonus: +5 credits automatically for new referred users
+      let finalBalance = updatedUser.creditBalance;
+      const bonusClaim = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          referredById: { not: null },
+          referralRewardGranted: false,
+        },
+        data: {
+          referralRewardGranted: true,
+          referralRewardGrantedAt: purchasedAt,
+          creditBalance: { increment: 5 },
+        },
+      });
+      if (bonusClaim.count > 0) {
+        const refreshed = await tx.user.findUnique({
+          where: { id: user.id },
+          select: { creditBalance: true },
+        });
+        finalBalance = refreshed?.creditBalance ?? updatedUser.creditBalance + 5;
+        await tx.auditLog.create({
+          data: {
+            userId: user.id,
+            action: 'REFERRAL_FIRST_ORDER_BONUS',
+            details: `@${user.username} สั่งซื้อครั้งแรกสำเร็จ รับเครดิตแนะนำเพื่อน +5 เครดิตอัตโนมัติ (ออเดอร์ ${orderNumber})`,
+          },
+        });
+      }
+
       // Decrypt credentials
       const { email, password } = decryptStockCredentials(availableSlot.accountStock);
 
@@ -209,7 +241,7 @@ export async function purchaseProductAction(
         deviceType: availableSlot.deviceType || 'MOBILE',
         email,
         password,
-        remainingBalance: updatedUser.creditBalance,
+        remainingBalance: finalBalance,
       };
     });
 

@@ -337,10 +337,49 @@ export async function getAdminUsers() {
     avatarUrl: u.avatarUrl,
     frameTheme: u.frameTheme,
     frameAccessory: u.frameAccessory,
+    isVerified: u.isVerified,
+    verifiedAt: u.verifiedAt ? u.verifiedAt.toISOString() : null,
     createdAt: u.createdAt.toISOString(),
     _count: u._count,
     monthlyOrdersCount: u.orders.length,
   }));
+}
+
+export async function setUserVerificationAction(userId: string, verified: boolean) {
+  const admin = await requireAdmin();
+
+  const target = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, username: true, role: true },
+  });
+  if (!target) {
+    return { success: false, error: 'ไม่พบผู้ใช้นี้ในระบบ' };
+  }
+  if (target.role === 'ADMIN') {
+    return { success: false, error: 'ไม่สามารถเปลี่ยนสถานะยืนยันของบัญชีผู้ดูแลระบบได้' };
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      isVerified: Boolean(verified),
+      verifiedAt: verified ? new Date() : null,
+    },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      userId: admin.id,
+      action: verified ? 'VERIFY_USER' : 'UNVERIFY_USER',
+      details: `แอดมิน ${admin.username} ${verified ? 'ยืนยันตัวแทน' : 'ยกเลิกการยืนยันตัวแทน'} @${target.username}`,
+    },
+  });
+
+  invalidateUserCache(userId);
+  revalidatePath('/');
+  revalidatePath('/admin');
+  revalidatePath('/profile');
+  return { success: true };
 }
 
 export async function adminResetUserPasswordAction(userId: string, newPassword: string) {

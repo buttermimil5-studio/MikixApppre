@@ -102,6 +102,17 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
             <p className="text-xs font-bold text-[#8D6E63] font-mono mt-0.5">
               @{user.username} • {user.role === 'ADMIN' ? 'ผู้ดูแลระบบ' : 'ตัวแทนจำหน่าย'}
             </p>
+            {user.role === 'AGENT' && (
+              <span
+                className={`mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                  user.isVerified === false
+                    ? 'bg-[#FFF0EB] text-[#9A5B47] border-[#F3CBC0]'
+                    : 'bg-[#E5EFE8] text-[#4B6B58] border-[#CFE0D4]'
+                }`}
+              >
+                {user.isVerified === false ? 'รอยืนยันตัวแทน' : 'ยืนยันตัวแทนแล้ว'}
+              </span>
+            )}
             {salesChannel && (
               <p className="text-[11px] text-[#8D6E63] font-medium mt-1">
                 ช่องทาง: {salesChannel}
@@ -141,6 +152,12 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
                   >
                     {wrappedLoading ? 'กำลังโหลด...' : 'ความทรงจำปีนี้'}
                   </button>
+                  <Link
+                    href="/referral"
+                    className="text-[11px] font-bold text-[#8D6E63] hover:text-[#5D4037] underline whitespace-nowrap"
+                  >
+                    รหัสเชิญเพื่อน
+                  </Link>
                   <Link
                     href="/ranking?tab=shelf"
                     className="text-[11px] font-bold text-[#8D6E63] hover:text-[#5D4037] underline whitespace-nowrap"

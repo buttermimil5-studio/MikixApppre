@@ -33,6 +33,14 @@ export async function loginAction(formData: FormData) {
       return { success: false, error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' };
     }
 
+    if (user.role === 'AGENT' && user.isVerified === false) {
+      return {
+        success: false,
+        error:
+          'บัญชีของคุณอยู่ระหว่างรอยืนยันตัวแทน กรุณาส่งยูสเซอร์ให้แอดมินทาง LINE ออฟฟิเชียลเพื่อเปิดใช้งานค่ะ',
+      };
+    }
+
     const token = await createSessionToken({
       id: user.id,
       username: user.username,
@@ -70,6 +78,7 @@ export async function registerAction(formData: FormData) {
     const password = formData.get('password') as string;
     const profileName = (formData.get('profileName') as string)?.trim() || username;
     const salesChannel = (formData.get('salesChannel') as string)?.trim() || '';
+    const rawReferralCode = (formData.get('referralCode') as string)?.trim().toUpperCase() || '';
 
     if (!username || !password) {
       return { success: false, error: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' };
@@ -91,6 +100,20 @@ export async function registerAction(formData: FormData) {
       return { success: false, error: 'ชื่อผู้ใช้นี้มีในระบบแล้ว กรุณาใช้ชื่ออื่น' };
     }
 
+    let referrer: { id: string; username: string; profileName: string } | null = null;
+    if (rawReferralCode) {
+      referrer = await prisma.user.findUnique({
+        where: { referralCode: rawReferralCode },
+        select: { id: true, username: true, profileName: true },
+      });
+      if (!referrer) {
+        return {
+          success: false,
+          error: 'ไม่พบรหัสเชิญเพื่อนนี้ กรุณาตรวจสอบอีกครั้งหรือเว้นว่างไว้',
+        };
+      }
+    }
+
     const passwordHash = await hashPassword(password);
 
     const newUser = await prisma.user.create({
@@ -100,35 +123,48 @@ export async function registerAction(formData: FormData) {
         profileName,
         salesChannel,
         role: 'AGENT',
+        isVerified: false,
+        verifiedAt: null,
+        referredById: referrer ? referrer.id : null,
+        referralCodeUsedAt: referrer ? new Date() : null,
         creditBalance: 0.0,
         frameTheme: 'BUNNY',
         frameAccessory: 'BOW',
       },
     });
 
-    const token = await createSessionToken({
-      id: newUser.id,
-      username: newUser.username,
-      role: newUser.role,
-      profileName: newUser.profileName,
-    });
+    if (referrer) {
+      await prisma.auditLog.create({
+        data: {
+          userId: newUser.id,
+          action: 'REFERRAL_CODE_APPLY',
+          details: `@${newUser.username} กรอกรหัสเชิญเพื่อน ${rawReferralCode} ของ @${referrer.username} ตอนสมัครสมาชิก`,
+        },
+      });
+    }
 
-    const cookieStore = await cookies();
-    cookieStore.set(COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 7 * 24 * 60 * 60,
+    const storeSetting = await prisma.storeSetting.findUnique({
+      where: { id: 'default' },
+      select: { contactLine: true },
     });
+    const rawLine = (storeSetting?.contactLine || '').trim();
+    const lineOaUrl = rawLine
+      ? rawLine.startsWith('http://') || rawLine.startsWith('https://')
+        ? rawLine
+        : `https://line.me/R/ti/p/${encodeURIComponent(rawLine)}`
+      : null;
 
+    // Do NOT auto-login unverified agents; they log in after admin verifies their username.
     return {
       success: true,
+      lineOaUrl,
+      referrerName: referrer ? referrer.profileName || referrer.username : null,
       user: {
         id: newUser.id,
         username: newUser.username,
         role: newUser.role,
         profileName: newUser.profileName,
+        isVerified: false,
       },
     };
   } catch (error) {

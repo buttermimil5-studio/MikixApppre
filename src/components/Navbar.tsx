@@ -17,6 +17,7 @@ import {
   Volume2,
   VolumeX,
   Trophy,
+  Users,
 } from 'lucide-react';
 import { ShokupanIcon } from './BakeryLineIcons';
 import { toggleSound, isSoundEnabled } from '@/lib/soundEffects';
@@ -55,6 +56,7 @@ export function Navbar({ initialUser, storeSetting }: NavbarProps) {
     { href: '/topup', label: 'เติมเครดิต', icon: Wallet },
     { href: '/orders', label: 'ประวัติการซื้อ', icon: Clock },
     ...(user ? [{ href: '/ranking', label: 'จัดอันดับ', icon: Trophy }] : []),
+    ...(user ? [{ href: '/referral', label: 'เชิญเพื่อน', icon: Users }] : []),
     ...(user?.role === 'ADMIN' ? [{ href: '/admin', label: 'หลังบ้านแอดมิน', icon: ShieldCheck }] : []),
     ...(user ? [{ href: '/profile', label: 'โปรไฟล์', icon: UserIcon }] : []),
   ];
@@ -136,17 +138,10 @@ export function Navbar({ initialUser, storeSetting }: NavbarProps) {
                 <div className="flex items-center gap-2">
                   <Link
                     href="/login"
-                    className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full font-bold text-xs text-[#6D4C41] hover:text-[#5D4037] hover:bg-[#FFF8F3] transition-colors whitespace-nowrap"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-full font-bold text-xs bg-[#FFB4A2] text-[#4E342E] shadow-xs hover:bg-[#FFA28D] active:scale-95 transition-all whitespace-nowrap"
                   >
                     <LogIn className="w-3.5 h-3.5" />
                     <span>เข้าสู่ระบบ</span>
-                  </Link>
-                  <Link
-                    href="/register"
-                    className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full font-bold text-xs bg-[#FFB4A2] text-[#4E342E] shadow-xs hover:bg-[#FFA28D] active:scale-95 transition-all whitespace-nowrap"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>สมัครสมาชิก</span>
                   </Link>
                 </div>
               )}
