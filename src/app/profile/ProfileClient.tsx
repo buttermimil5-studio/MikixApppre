@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { AvatarWithFrame } from '@/components/AvatarWithFrame';
 import { updateProfileAction } from '@/lib/actions/authActions';
+import { getMyYearWrappedAction, type YearWrappedDataDTO } from '@/lib/actions/wrappedActions';
+import { YearWrappedModal } from '@/components/YearWrappedModal';
 import { useRouter } from 'next/navigation';
 import {
   User as UserIcon,
@@ -37,6 +39,8 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || '');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [wrappedData, setWrappedData] = useState<YearWrappedDataDTO | null>(null);
+  const [wrappedLoading, setWrappedLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,6 +124,21 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
                   <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#E5989B]" />
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={wrappedLoading}
+                    onClick={async () => {
+                      setWrappedLoading(true);
+                      const res = await getMyYearWrappedAction();
+                      setWrappedLoading(false);
+                      if (res.success && res.data) {
+                        setWrappedData(res.data);
+                      }
+                    }}
+                    className="text-[11px] font-bold text-[#9A5B47] hover:text-[#5D4037] underline whitespace-nowrap cursor-pointer disabled:opacity-60"
+                  >
+                    {wrappedLoading ? 'กำลังโหลด...' : 'ความทรงจำปีนี้'}
+                  </button>
                   <Link
                     href="/ranking?tab=shelf"
                     className="text-[11px] font-bold text-[#8D6E63] hover:text-[#5D4037] underline whitespace-nowrap"
@@ -271,6 +290,13 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
           <span>{loading ? 'กำลังบันทึก...' : 'บันทึกการเปลี่ยนแปลง'}</span>
         </button>
       </form>
+
+      {wrappedData && (
+        <YearWrappedModal
+          data={wrappedData}
+          onClose={() => setWrappedData(null)}
+        />
+      )}
     </div>
   );
 }

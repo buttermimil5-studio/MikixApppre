@@ -10,6 +10,8 @@ import {
 } from '@/lib/actions/giftActions';
 import { Gift, Trash2, CheckCircle2, AlertCircle, Eye, X, ExternalLink, Mail } from 'lucide-react';
 import { CozyGiftBoxSvg, CozyGreetingCardModal, CafeConfettiBurst } from '@/components/GiftBoxModal';
+import { YearWrappedModal } from '@/components/YearWrappedModal';
+import { getMyYearWrappedAction, type YearWrappedDataDTO } from '@/lib/actions/wrappedActions';
 import { playGiftOpenSound, playGreetingChime } from '@/lib/soundEffects';
 
 interface GiftRow {
@@ -85,6 +87,8 @@ export function GiftsTab() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewOpened, setPreviewOpened] = useState(false);
   const [previewBurstKey, setPreviewBurstKey] = useState(0);
+  const [wrappedPreviewData, setWrappedPreviewData] = useState<YearWrappedDataDTO | null>(null);
+  const [wrappedLoading, setWrappedLoading] = useState(false);
 
   const showNotice = (type: 'success' | 'error', text: string) => {
     setFeedback({ type, text });
@@ -378,6 +382,24 @@ export function GiftsTab() {
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#F2E9DF]">
+            <button
+              type="button"
+              disabled={wrappedLoading}
+              onClick={async () => {
+                setWrappedLoading(true);
+                const res = await getMyYearWrappedAction();
+                setWrappedLoading(false);
+                if (res.success && res.data) {
+                  setWrappedPreviewData(res.data);
+                } else {
+                  showNotice('error', res.error || 'โหลดข้อมูลความทรงจำไม่สำเร็จ');
+                }
+              }}
+              className="px-5 py-2.5 rounded-full bg-white hover:bg-[#FAF4EC] border border-[#E8DCCF] text-[#6D4C41] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>{wrappedLoading ? 'กำลังโหลด...' : 'ดูตัวอย่างความทรงจำ 31 ธ.ค.'}</span>
+            </button>
             <button
               type="button"
               onClick={() => setGreetingPreviewOpen(true)}
@@ -863,6 +885,15 @@ export function GiftsTab() {
             )}
           </div>
         </div>
+      )}
+      {/* Year-in-Review Preview Modal */}
+      {wrappedPreviewData && (
+        <YearWrappedModal
+          data={wrappedPreviewData}
+          storeName={storeName}
+          isPreview={true}
+          onClose={() => setWrappedPreviewData(null)}
+        />
       )}
     </div>
   );

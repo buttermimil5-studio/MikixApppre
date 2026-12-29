@@ -21,6 +21,7 @@ import {
 import { ShokupanIcon } from './BakeryLineIcons';
 import { toggleSound, isSoundEnabled } from '@/lib/soundEffects';
 import { GiftBoxTrigger } from './GiftBoxModal';
+import { YearWrappedTrigger } from './YearWrappedModal';
 
 interface NavbarProps {
   initialUser: any;
@@ -152,6 +153,9 @@ export function Navbar({ initialUser, storeSetting }: NavbarProps) {
 
               {/* Greeting Card + Gift Box Trigger */}
               <GiftBoxTrigger isLoggedIn={Boolean(user)} storeSetting={storeSetting} />
+
+              {/* Dec 31 Year-in-Review Memory Popup (0 queries on other days) */}
+              <YearWrappedTrigger isLoggedIn={Boolean(user)} storeName={storeSetting?.storeName} />
 
               {/* Sound Toggle Button */}
               <button
