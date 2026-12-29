@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { getAdminMonthlyReportAction } from '@/lib/actions/adminActions';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronUp } from 'lucide-react';
 
 interface DailyPoint {
   day: number;
@@ -38,6 +38,7 @@ export function MonthlyReportCard() {
   const [report, setReport] = useState<MonthlyReportData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [showProductBreakdown, setShowProductBreakdown] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -202,56 +203,76 @@ export function MonthlyReportCard() {
             </div>
           </div>
 
-          {/* Monthly Product Breakdown Table */}
+          {/* Monthly Product Breakdown Table (Collapsed by default) */}
           <div className="space-y-2.5 overflow-x-auto">
-            <h3 className="text-xs sm:text-sm font-black text-[#5D4037]">
-              สรุปยอดขายแยกตามสินค้า ({report.monthLabel})
-            </h3>
-            {report.products.length === 0 ? (
-              <p className="text-xs text-[#9A8479] text-center py-6 rounded-2xl border border-dashed border-[#E8DCCF]">
-                ยังไม่มียอดขายในเดือนนี้
-              </p>
-            ) : (
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[#E8DCCF] text-[#8D6E63] font-bold">
-                    <th className="pb-2.5">สินค้า</th>
-                    <th className="pb-2.5 text-right">จำนวนออเดอร์</th>
-                    <th className="pb-2.5 text-right">ยอดขาย (บาท)</th>
-                    <th className="pb-2.5 text-right hidden sm:table-cell">สัดส่วน</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F2E9DF]">
-                  {report.products.map((p) => {
-                    const share =
-                      report.totals.revenue > 0
-                        ? Math.round((p.amount / report.totals.revenue) * 100)
-                        : 0;
-                    return (
-                      <tr key={p.productId} className="text-[#5D4037]">
-                        <td className="py-2.5 font-bold">{p.productName}</td>
-                        <td className="py-2.5 text-right font-medium text-[#6D4C41]">
-                          {p.orders.toLocaleString()} รายการ
-                        </td>
-                        <td className="py-2.5 text-right font-black text-[#5D4037]">
-                          {p.amount.toLocaleString()} ฿
-                        </td>
-                        <td className="py-2.5 text-right hidden sm:table-cell w-36">
-                          <div className="inline-flex items-center gap-2 justify-end">
-                            <div className="w-16 h-1.5 rounded-full bg-[#F2E9DF] overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-[#EBB4A3]"
-                                style={{ width: `${share}%` }}
-                              />
+            <button
+              type="button"
+              onClick={() => setShowProductBreakdown((prev) => !prev)}
+              className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-2xl border border-[#E8DCCF] bg-[#FFFDF9] hover:bg-[#FAF4EC] transition-colors cursor-pointer"
+            >
+              <span className="text-xs sm:text-sm font-black text-[#5D4037]">
+                สรุปยอดขายแยกตามสินค้า ({report.monthLabel})
+                <span className="ml-2 text-[11px] font-medium text-[#9A8479]">
+                  {report.products.length} รายการ
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#8D6E63]">
+                <span>{showProductBreakdown ? 'ซ่อน' : 'กดดูรายละเอียด'}</span>
+                {showProductBreakdown ? (
+                  <ChevronUp className="w-4 h-4" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" />
+                )}
+              </span>
+            </button>
+
+            {showProductBreakdown && (
+              report.products.length === 0 ? (
+                <p className="text-xs text-[#9A8479] text-center py-6 rounded-2xl border border-dashed border-[#E8DCCF]">
+                  ยังไม่มียอดขายในเดือนนี้
+                </p>
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E8DCCF] text-[#8D6E63] font-bold">
+                      <th className="pb-2.5">สินค้า</th>
+                      <th className="pb-2.5 text-right">จำนวนออเดอร์</th>
+                      <th className="pb-2.5 text-right">ยอดขาย (บาท)</th>
+                      <th className="pb-2.5 text-right hidden sm:table-cell">สัดส่วน</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F2E9DF]">
+                    {report.products.map((p) => {
+                      const share =
+                        report.totals.revenue > 0
+                          ? Math.round((p.amount / report.totals.revenue) * 100)
+                          : 0;
+                      return (
+                        <tr key={p.productId} className="text-[#5D4037]">
+                          <td className="py-2.5 font-bold">{p.productName}</td>
+                          <td className="py-2.5 text-right font-medium text-[#6D4C41]">
+                            {p.orders.toLocaleString()} รายการ
+                          </td>
+                          <td className="py-2.5 text-right font-black text-[#5D4037]">
+                            {p.amount.toLocaleString()} ฿
+                          </td>
+                          <td className="py-2.5 text-right hidden sm:table-cell w-36">
+                            <div className="inline-flex items-center gap-2 justify-end">
+                              <div className="w-16 h-1.5 rounded-full bg-[#F2E9DF] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#EBB4A3]"
+                                  style={{ width: `${share}%` }}
+                                />
+                              </div>
+                              <span className="text-[10px] text-[#9A8479] w-8 text-right">{share}%</span>
                             </div>
-                            <span className="text-[10px] text-[#9A8479] w-8 text-right">{share}%</span>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )
             )}
           </div>
         </>
