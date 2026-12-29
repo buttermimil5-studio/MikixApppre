@@ -140,7 +140,6 @@ export function BadgesTab() {
   };
 
   const loadData = async () => {
-    setLoading(true);
     try {
       const data = await getAdminBadgesDataAction();
       setBadges(data.badges);
@@ -148,19 +147,40 @@ export function BadgesTab() {
       setUsers(data.users);
       setCurrentQuarterLabel(data.currentQuarterLabel);
       setSeasonTargetQuarter((prev) => prev || data.currentQuarterLabel);
-      if (!seasonBadgeId && data.badges.length > 0) setSeasonBadgeId(data.badges[0].id);
-      if (!manualBadgeId && data.badges.length > 0) setManualBadgeId(data.badges[0].id);
-      if (!qRewardBadgeId && data.badges.length > 0) setQRewardBadgeId(data.badges[0].id);
-    } catch (err: any) {
-      showNotice('error', err?.message || 'โหลดข้อมูลเหรียญตราไม่สำเร็จ');
+      setSeasonBadgeId((prev) => prev || data.badges[0]?.id || '');
+      setManualBadgeId((prev) => prev || data.badges[0]?.id || '');
+      setQRewardBadgeId((prev) => prev || data.badges[0]?.id || '');
+    } catch (err: unknown) {
+      showNotice('error', err instanceof Error ? err.message : 'โหลดข้อมูลเหรียญตราไม่สำเร็จ');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    getAdminBadgesDataAction()
+      .then((data) => {
+        if (cancelled) return;
+        setBadges(data.badges);
+        setQuests(data.quests);
+        setUsers(data.users);
+        setCurrentQuarterLabel(data.currentQuarterLabel);
+        setSeasonTargetQuarter((prev) => prev || data.currentQuarterLabel);
+        setSeasonBadgeId((prev) => prev || data.badges[0]?.id || '');
+        setManualBadgeId((prev) => prev || data.badges[0]?.id || '');
+        setQRewardBadgeId((prev) => prev || data.badges[0]?.id || '');
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        showNotice('error', err instanceof Error ? err.message : 'โหลดข้อมูลเหรียญตราไม่สำเร็จ');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const openCreateBadge = () => {
@@ -633,7 +653,9 @@ export function BadgesTab() {
                 <label className="block font-bold text-[#5D4037] mb-1">กลุ่มผู้ได้รับ</label>
                 <select
                   value={seasonGroup}
-                  onChange={(e) => setSeasonGroup(e.target.value as any)}
+                  onChange={(e) =>
+                    setSeasonGroup(e.target.value as 'TOP_3' | 'TOP_10_PERCENT' | 'ALL_ACTIVE')
+                  }
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DCCF] bg-white text-[#5D4037]"
                 >
                   <option value="TOP_3">Top 3 (3 อันดับแรก)</option>

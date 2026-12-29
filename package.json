@@ -4,12 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate --schema=src/prisma/schema.prisma && next build",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "prisma generate",
-    "seed": "tsx prisma/seed.ts",
-    "db:push": "prisma db push"
+    "postinstall": "prisma generate --schema=src/prisma/schema.prisma",
+    "seed": "tsx src/prisma/seed.ts",
+    "db:push": "prisma db push --schema=src/prisma/schema.prisma"
+  },
+  "prisma": {
+    "schema": "src/prisma/schema.prisma"
   },
   "dependencies": {
     "@prisma/client": "6.4.1",
