@@ -112,11 +112,20 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
               <div className="sm:hidden absolute -top-1.5 left-8 w-3 h-3 bg-white border-l border-t border-[#FFD9CE] rotate-45 transform" />
 
               {/* Speech Bubble Header */}
-              <div className="flex items-center gap-2 mb-3 pb-2 border-b border-[#F5EBE1]">
-                <span className="text-[11px] font-bold text-[#E5989B] tracking-wide">
-                  Achievements ({agentStats?.monthName || 'ประจำเดือน'})
-                </span>
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#E5989B]" />
+              <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-[#F5EBE1]">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold text-[#E5989B] tracking-wide">
+                    Achievements ({agentStats?.monthName || 'ประจำเดือน'})
+                  </span>
+                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#E5989B]" />
+                </div>
+                <Link
+                  href="/ranking"
+                  className="text-[11px] font-bold text-[#E5989B] hover:text-[#D67D81] underline inline-flex items-center gap-0.5 whitespace-nowrap"
+                >
+                  <span>ดูแรงค์และอันดับไตรมาส</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
               </div>
 
               {/* 3 Items: 1. อันดับ 2. ออเดอร์ 3. เครดิต */}

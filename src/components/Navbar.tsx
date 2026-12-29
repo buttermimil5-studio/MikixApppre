@@ -16,6 +16,7 @@ import {
   User as UserIcon,
   Volume2,
   VolumeX,
+  Trophy,
 } from 'lucide-react';
 import { ShokupanIcon } from './BakeryLineIcons';
 import { toggleSound, isSoundEnabled } from '@/lib/soundEffects';
@@ -51,6 +52,7 @@ export function Navbar({ initialUser, storeSetting }: NavbarProps) {
     { href: '/', label: 'หน้าร้าน', icon: Store },
     { href: '/topup', label: 'เติมเครดิต', icon: Wallet },
     { href: '/orders', label: 'ประวัติการซื้อ', icon: Clock },
+    ...(user ? [{ href: '/ranking', label: 'จัดอันดับ', icon: Trophy }] : []),
     ...(user?.role === 'ADMIN' ? [{ href: '/admin', label: 'หลังบ้านแอดมิน', icon: ShieldCheck }] : []),
     ...(user ? [{ href: '/profile', label: 'โปรไฟล์', icon: UserIcon }] : []),
   ];
