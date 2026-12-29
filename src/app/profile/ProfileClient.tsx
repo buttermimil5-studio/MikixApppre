@@ -119,13 +119,21 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
                   </span>
                   <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#E5989B]" />
                 </div>
-                <Link
-                  href="/ranking"
-                  className="text-[11px] font-bold text-[#E5989B] hover:text-[#D67D81] underline inline-flex items-center gap-0.5 whitespace-nowrap"
-                >
-                  <span>ดูแรงค์และอันดับไตรมาส</span>
-                  <ArrowRight className="w-3 h-3" />
-                </Link>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link
+                    href="/ranking?tab=shelf"
+                    className="text-[11px] font-bold text-[#8D6E63] hover:text-[#5D4037] underline whitespace-nowrap"
+                  >
+                    ชั้นเหรียญตรา
+                  </Link>
+                  <Link
+                    href="/ranking"
+                    className="text-[11px] font-bold text-[#E5989B] hover:text-[#D67D81] underline inline-flex items-center gap-0.5 whitespace-nowrap"
+                  >
+                    <span>ดูแรงค์และอันดับไตรมาส</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </Link>
+                </div>
               </div>
 
               {/* 3 Items: 1. อันดับ 2. ออเดอร์ 3. เครดิต */}

@@ -25,6 +25,7 @@ model User {
   orders         Order[]
   topups         TopupTransaction[]
   auditLogs      AuditLog[]
+  userBadges     UserBadge[]
 }
 
 model Category {
@@ -235,5 +236,59 @@ model MusicTrack {
 
   @@index([isActive])
 }
+
+model Badge {
+  id          String      @id @default(cuid())
+  name        String
+  description String      @default("")
+  imageUrl    String?
+  iconKey     String      @default("shokupan") // shokupan, croissant, coffee, peach_tart, canele, wheat, baguette
+  category    String      @default("SEASON")   // SEASON, QUEST, SPECIAL
+  seasonLabel String?                          // เช่น Q4 2026
+  isActive    Boolean     @default(true)
+  sortOrder   Int         @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  userBadges  UserBadge[]
+  quests      Quest[]
+
+  @@index([category])
+  @@index([isActive])
+}
+
+model Quest {
+  id            String   @id @default(cuid())
+  title         String
+  description   String   @default("")
+  type          String   @default("ORDER_COUNT_QUARTER") // ORDER_COUNT_QUARTER, ORDER_COUNT_TOTAL, TOPUP_TOTAL, MANUAL
+  targetValue   Int      @default(1)
+  seasonLabel   String?                                  // เช่น Q4 2026 (เว้นว่าง = ไตรมาสปัจจุบันสำหรับเควสไตรมาส)
+  rewardBadgeId String
+  rewardBadge   Badge    @relation(fields: [rewardBadgeId], references: [id], onDelete: Cascade)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isActive])
+  @@index([rewardBadgeId])
+}
+
+model UserBadge {
+  id       String   @id @default(cuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeId  String
+  badge    Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  source   String   @default("ADMIN") // SEASON, QUEST, ADMIN
+  note     String?
+  earnedAt DateTime @default(now())
+
+  @@unique([userId, badgeId])
+  @@index([userId])
+  @@index([badgeId])
+}
+
 
 

@@ -8,6 +8,17 @@ import {
 } from '@/lib/ranking';
 import type { RankedAgentEntry } from '@/lib/rankingData';
 import {
+  getUserBadgeShelfAction,
+  claimQuestBadgeAction,
+  type EarnedBadgeDTO,
+  type QuestProgressDTO,
+} from '@/lib/actions/badgeActions';
+import {
+  getQuestTypeLabel,
+  getQuestUnit,
+} from '@/lib/badges';
+import { BadgeShelf, BadgeIconArtwork } from '@/components/BadgeShelf';
+import {
   WheatStalkIcon,
   BaguetteIcon,
   CoffeeCupIcon,
@@ -21,9 +32,14 @@ import {
   Check,
   Clock,
   Users,
+  X,
+  Eye,
+  AlertCircle,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface RankingClientProps {
+  initialStep?: 'ranks' | 'leaderboard' | 'shelf';
   quarter: {
     label: string;
     thaiRangeLabel: string;
@@ -35,6 +51,9 @@ interface RankingClientProps {
   activeAgentsCount: number;
   top10Limit: number;
   topEntries: RankedAgentEntry[];
+  badgeCounts: Record<string, number>;
+  initialMyBadges: EarnedBadgeDTO[];
+  initialMyQuests: QuestProgressDTO[];
   currentUser: {
     id: string;
     profileName: string;
@@ -216,17 +235,33 @@ function TinyCatEars({
 }
 
 export function RankingClient({
+  initialStep = 'ranks',
   quarter,
   totalAgents,
   activeAgentsCount,
   top10Limit,
   topEntries,
+  badgeCounts: initialBadgeCounts,
+  initialMyBadges,
+  initialMyQuests,
   currentUser,
   myRank,
   myOrderCount,
   myIsInTop10,
 }: RankingClientProps) {
-  const [step, setStep] = useState<'ranks' | 'leaderboard'>('ranks');
+  const [step, setStep] = useState<'ranks' | 'leaderboard' | 'shelf'>(initialStep);
+  const [myBadges, setMyBadges] = useState<EarnedBadgeDTO[]>(initialMyBadges);
+  const [myQuests, setMyQuests] = useState<QuestProgressDTO[]>(initialMyQuests);
+  const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>(initialBadgeCounts);
+  const [claimingQuestId, setClaimingQuestId] = useState<string | null>(null);
+  const [questNotice, setQuestNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Peek at another Top 10% agent's 3-tier badge shelf modal
+  const [peekAgent, setPeekAgent] = useState<RankedAgentEntry | null>(null);
+  const [peekLoading, setPeekLoading] = useState(false);
+  const [peekBadges, setPeekBadges] = useState<EarnedBadgeDTO[]>([]);
+  const [peekError, setPeekError] = useState<string | null>(null);
+
   const activeNodeRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -244,6 +279,69 @@ export function RankingClient({
     }
   }, [step]);
 
+  const handleOpenPeekShelf = async (entry: RankedAgentEntry) => {
+    setPeekAgent(entry);
+    setPeekLoading(true);
+    setPeekError(null);
+    setPeekBadges([]);
+
+    try {
+      const res = await getUserBadgeShelfAction(entry.userId);
+      if (res.success) {
+        setPeekBadges(res.badges);
+      } else {
+        setPeekError(res.error || 'ไม่สามารถเปิดชั้นวางได้');
+      }
+    } catch {
+      setPeekError('เกิดข้อผิดพลาดในการโหลดชั้นเหรียญตรา');
+    } finally {
+      setPeekLoading(false);
+    }
+  };
+
+  const handleClaimQuest = async (questId: string) => {
+    setClaimingQuestId(questId);
+    setQuestNotice(null);
+    try {
+      const res = await claimQuestBadgeAction(questId);
+      if (res.success && res.badge) {
+        const newBadge = res.badge;
+        setMyBadges((prev) =>
+          prev.some((b) => b.badgeId === newBadge.badgeId) ? prev : [newBadge, ...prev]
+        );
+        setMyQuests((prev) =>
+          prev.map((q) =>
+            q.rewardBadge.id === newBadge.badgeId
+              ? { ...q, claimed: true, canClaim: false }
+              : q
+          )
+        );
+        setBadgeCounts((prev) => ({
+          ...prev,
+          [currentUser.id]: (prev[currentUser.id] || 0) + 1,
+        }));
+        setQuestNotice({
+          type: 'success',
+          text: `รับเหรียญ "${newBadge.name}" ขึ้นชั้นวางเรียบร้อยแล้ว`,
+        });
+      } else {
+        setQuestNotice({
+          type: 'error',
+          text: res.error || 'ไม่สามารถรับเหรียญได้ในขณะนี้',
+        });
+      }
+    } catch {
+      setQuestNotice({
+        type: 'error',
+        text: 'เกิดข้อผิดพลาดในการรับเหรียญ',
+      });
+    } finally {
+      setClaimingQuestId(null);
+    }
+  };
+
+  const claimableCount = myQuests.filter((q) => q.canClaim).length;
+
   const firstPlace = topEntries.find((e) => e.rank === 1) || null;
   const secondPlace = topEntries.find((e) => e.rank === 2) || null;
   const thirdPlace = topEntries.find((e) => e.rank === 3) || null;
@@ -256,8 +354,8 @@ export function RankingClient({
     const isFirst = position === 1;
     const isSecond = position === 2;
     const isMe = entry?.userId === currentUser.id;
+    const bCount = entry ? badgeCounts[entry.userId] || 0 : 0;
 
-    // Soft matte cafe palette — zero glow, zero neon, zero heavy shadow
     const circleSize = isFirst
       ? 'w-22 h-22 sm:w-28 sm:h-28'
       : 'w-18 h-18 sm:w-22 sm:h-22';
@@ -281,10 +379,10 @@ export function RankingClient({
         : 'text-[#B27B69]';
 
     const pedestalStyle = isFirst
-      ? 'bg-[#FFF7EA] border-[#EEDBB8] pt-10 sm:pt-12 pb-5 min-h-[128px] sm:min-h-[144px]'
+      ? 'bg-[#FFF7EA] border-[#EEDBB8] pt-10 sm:pt-12 pb-4 min-h-[140px] sm:min-h-[158px]'
       : isSecond
-        ? 'bg-[#FAF7F3] border-[#E8E0D7] pt-9 sm:pt-10 pb-4 min-h-[108px] sm:min-h-[120px]'
-        : 'bg-[#FFF4EE] border-[#F2D9CC] pt-9 sm:pt-10 pb-4 min-h-[98px] sm:min-h-[110px]';
+        ? 'bg-[#FAF7F3] border-[#E8E0D7] pt-9 sm:pt-10 pb-4 min-h-[120px] sm:min-h-[136px]'
+        : 'bg-[#FFF4EE] border-[#F2D9CC] pt-9 sm:pt-10 pb-4 min-h-[112px] sm:min-h-[126px]';
 
     const badgePillStyle = isFirst
       ? 'bg-[#F7E8CA] text-[#846233] border-[#E6CDA3]'
@@ -294,9 +392,8 @@ export function RankingClient({
 
     const orderTextStyle = isFirst ? 'text-[#8F6B3A]' : 'text-[#8D6E63]';
 
-    return (
-      <div className="flex flex-col items-center flex-1 min-w-0 justify-end">
-        {/* Subtle ornament above circle */}
+    const content = (
+      <>
         <div className="h-6 flex items-end justify-center mb-0.5">
           {isFirst ? (
             <DaintyRibbonCrown className="w-7 h-5" />
@@ -309,9 +406,8 @@ export function RankingClient({
           )}
         </div>
 
-        {/* Clean matte circular avatar overlapping the soft pedestal */}
         <div className="relative z-10 -mb-7 sm:-mb-8">
-          <div className={`rounded-full ${outerFrame}`}>
+          <div className={`rounded-full transition-transform duration-150 ${entry ? 'group-hover:-translate-y-0.5' : ''} ${outerFrame}`}>
             {entry ? (
               <SoftAvatar
                 src={entry.avatarUrl}
@@ -330,7 +426,6 @@ export function RankingClient({
             )}
           </div>
 
-          {/* Cute soft rounded rank pill */}
           <span
             className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${badgePillStyle}`}
           >
@@ -338,9 +433,10 @@ export function RankingClient({
           </span>
         </div>
 
-        {/* Soft matte cafe arch pedestal */}
         <div
-          className={`w-full rounded-t-[1.75rem] rounded-b-2xl border px-2 sm:px-3 text-center flex flex-col items-center justify-start gap-1 ${pedestalStyle}`}
+          className={`w-full rounded-t-[1.75rem] rounded-b-2xl border px-2 sm:px-3 text-center flex flex-col items-center justify-start gap-1 transition-colors ${
+            entry ? 'group-hover:border-[#DFBFA8]' : ''
+          } ${pedestalStyle}`}
         >
           {entry ? (
             <>
@@ -366,12 +462,36 @@ export function RankingClient({
               <p className={`text-[11px] sm:text-xs font-bold pt-0.5 ${orderTextStyle}`}>
                 {entry.orderCount.toLocaleString()} ออเดอร์
               </p>
+
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/80 border border-[#E8DCCF] text-[9px] sm:text-[10px] font-medium text-[#8D6E63] mt-0.5">
+                <Eye className="w-2.5 h-2.5" />
+                <span>{bCount > 0 ? `${bCount} เหรียญ` : 'ส่องชั้นวาง'}</span>
+              </span>
             </>
           ) : (
             <p className="text-[11px] text-[#A1887F] font-medium pt-1">รอตัวแทน</p>
           )}
         </div>
-      </div>
+      </>
+    );
+
+    if (!entry) {
+      return (
+        <div className="flex flex-col items-center flex-1 min-w-0 justify-end">
+          {content}
+        </div>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => handleOpenPeekShelf(entry)}
+        className="group flex flex-col items-center flex-1 min-w-0 justify-end cursor-pointer focus:outline-none text-left"
+        title={`กดดูชั้นเหรียญตราของ ${entry.profileName}`}
+      >
+        {content}
+      </button>
     );
   };
 
@@ -387,7 +507,11 @@ export function RankingClient({
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-[#5D4037] tracking-tight">
-            {step === 'ranks' ? 'เส้นทางแรงค์ตัวแทน' : 'จัดอันดับตัวแทน Top 10%'}
+            {step === 'ranks'
+              ? 'เส้นทางแรงค์ตัวแทน'
+              : step === 'leaderboard'
+                ? 'จัดอันดับตัวแทน Top 10%'
+                : 'ชั้นสะสมเหรียญตรา'}
           </h1>
           <p className="text-xs text-[#8D6E63] font-medium flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-[#BCAAA4] flex-shrink-0" />
@@ -398,12 +522,12 @@ export function RankingClient({
           </p>
         </div>
 
-        {/* Soft Minimal Segmented Switch */}
-        <div className="inline-flex items-center p-1 rounded-full bg-[#F5EDE4] border border-[#E8DCCF] self-start sm:self-auto">
+        {/* Soft Minimal 3-Tab Switch */}
+        <div className="inline-flex items-center p-1 rounded-full bg-[#F5EDE4] border border-[#E8DCCF] self-start sm:self-auto overflow-x-auto max-w-full">
           <button
             type="button"
             onClick={() => setStep('ranks')}
-            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
               step === 'ranks'
                 ? 'bg-white text-[#5D4037] border border-[#E8DCCF]'
                 : 'text-[#8D6E63] hover:text-[#5D4037] border border-transparent'
@@ -414,13 +538,29 @@ export function RankingClient({
           <button
             type="button"
             onClick={() => setStep('leaderboard')}
-            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
               step === 'leaderboard'
                 ? 'bg-white text-[#5D4037] border border-[#E8DCCF]'
                 : 'text-[#8D6E63] hover:text-[#5D4037] border border-transparent'
             }`}
           >
-            อันดับ Top 10%
+            Top 10%
+          </button>
+          <button
+            type="button"
+            onClick={() => setStep('shelf')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
+              step === 'shelf'
+                ? 'bg-white text-[#5D4037] border border-[#E8DCCF]'
+                : 'text-[#8D6E63] hover:text-[#5D4037] border border-transparent'
+            }`}
+          >
+            <span>ชั้นเหรียญตรา</span>
+            {claimableCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-[#E5989B] text-white text-[9px] font-bold">
+                {claimableCount}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -430,12 +570,10 @@ export function RankingClient({
       {/* ================================================================ */}
       {step === 'ranks' && (
         <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-8 space-y-8 relative overflow-hidden">
-          {/* Very subtle cafe line-art watermark */}
           <div className="absolute -right-6 -top-4 opacity-[0.1] pointer-events-none">
             <WheatStalkIcon className="w-28 h-28" />
           </div>
 
-          {/* Personal Summary Row */}
           <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#F2E9DF]">
             <div className="flex items-center gap-3.5">
               <div className="p-1 rounded-full bg-white border border-[#E8DCCF]">
@@ -475,7 +613,6 @@ export function RankingClient({
             className="overflow-x-auto pb-2 -mx-2 px-2"
           >
             <div className="relative min-w-[680px] sm:min-w-0 pt-2 pb-2">
-              {/* Soft thin connecting line centered through circles */}
               <div className="absolute left-[8.33%] right-[8.33%] top-[92px] sm:top-[100px] h-1 rounded-full bg-[#F2E9DF] z-0">
                 <div
                   className="h-full rounded-full bg-[#EBB4A3] transition-all duration-500"
@@ -483,7 +620,6 @@ export function RankingClient({
                 />
               </div>
 
-              {/* 6 Ranks Left -> Right */}
               <div className="relative z-10 grid grid-cols-6 gap-2 sm:gap-3">
                 {RANK_TIERS.map((tier) => {
                   const isCurrent = tier.level === progress.currentTier.level;
@@ -495,7 +631,6 @@ export function RankingClient({
                       ref={isCurrent ? activeNodeRef : undefined}
                       className="flex flex-col items-center text-center"
                     >
-                      {/* Cute soft speech-bubble "You are here" marker */}
                       <div className="h-10 flex flex-col items-center justify-end mb-1.5">
                         {isCurrent && (
                           <div className="relative flex flex-col items-center">
@@ -507,7 +642,6 @@ export function RankingClient({
                         )}
                       </div>
 
-                      {/* Fixed-height circle slot keeps connecting line centered */}
                       <div className="h-20 sm:h-24 flex items-center justify-center">
                         <div className="relative">
                           <div
@@ -535,7 +669,6 @@ export function RankingClient({
                             />
                           </div>
 
-                          {/* Soft muted sage checkmark for completed ranks */}
                           {isAchieved && (
                             <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#D9E7DC] border-2 border-white flex items-center justify-center">
                               <Check className="w-3 h-3 text-[#557A5E] stroke-[2.5]" />
@@ -544,7 +677,6 @@ export function RankingClient({
                         </div>
                       </div>
 
-                      {/* Rank Name & Range */}
                       <div className="mt-2.5 px-1 space-y-0.5">
                         <p
                           className={`text-[11px] sm:text-xs leading-snug ${
@@ -568,7 +700,7 @@ export function RankingClient({
             </div>
           </div>
 
-          {/* Minimal Cafe Progress Bar */}
+          {/* Progress Bar */}
           <div className="p-5 sm:p-6 rounded-[1.5rem] bg-[#FFFDF8] border border-[#E8DCCF] space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div className="space-y-0.5">
@@ -596,7 +728,6 @@ export function RankingClient({
               </div>
             </div>
 
-            {/* Slender flat matte bar */}
             <div className="w-full h-3 rounded-full bg-[#F2E9DF] overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-700 ease-out ${
@@ -608,16 +739,23 @@ export function RankingClient({
 
             <div className="flex items-center justify-between text-[11px] font-medium text-[#9A8479]">
               <span>{progress.currentTier.shortName}</span>
-              <span>
-                {progress.isMaxRank
-                  ? 'สูงสุดแล้ว'
-                  : progress.nextTier?.shortName}
-              </span>
+              <span>{progress.isMaxRank ? 'สูงสุดแล้ว' : progress.nextTier?.shortName}</span>
             </div>
           </div>
 
-          {/* Soft Minimal Next Button */}
-          <div className="flex flex-col items-center gap-2 pt-1">
+          {/* Actions */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setStep('shelf');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="px-6 py-3 rounded-full bg-[#FFFDF8] hover:bg-[#FAF4EC] border border-[#E8DCCF] text-[#6D4C41] font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <span>ดูชั้นเหรียญตรา ({myBadges.length})</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -629,19 +767,15 @@ export function RankingClient({
               <span>Next — ดูจัดอันดับ Top 10%</span>
               <ArrowRight className="w-4 h-4" />
             </button>
-            <p className="text-[11px] text-[#A69288]">
-              กด Next เพื่อดู Top 3 และรายชื่อตัวแทน Top 10% ของร้าน
-            </p>
           </div>
         </div>
       )}
 
       {/* ================================================================ */}
-      {/* STEP 2: CUTE MINIMAL CAFE TOP 3 + SOFT ROW LIST                  */}
+      {/* STEP 2: CUTE MINIMAL CAFE TOP 3 + SOFT ROW LIST (CLICK TO PEEK)  */}
       {/* ================================================================ */}
       {step === 'leaderboard' && (
         <div className="space-y-5">
-          {/* Top bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 px-1">
             <button
               type="button"
@@ -656,16 +790,13 @@ export function RankingClient({
             </button>
 
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FFFDF8] border border-[#E8DCCF] text-xs font-medium text-[#8D6E63]">
-              <Users className="w-3.5 h-3.5 text-[#BCAAA4]" />
-              <span>
-                แสดงสูงสุด {top10Limit} อันดับแรก (Top 10% จาก {totalAgents} คน)
-              </span>
+              <Eye className="w-3.5 h-3.5 text-[#BCAAA4]" />
+              <span>แตะที่รายชื่อเพื่อส่องชั้นวางเหรียญตราของ Top 10%</span>
             </span>
           </div>
 
-          {/* Cute Cozy Top 3 Arch Podium Card */}
+          {/* Top 3 Arch Podium */}
           <div className="relative bg-white border border-[#E8DCCF] rounded-[2rem] px-3 sm:px-8 pt-6 pb-6 overflow-hidden">
-            {/* Delicate line-art bakery corner watermarks */}
             <div className="absolute left-3 top-2 opacity-[0.14] pointer-events-none">
               <WheatStalkIcon className="w-16 h-16 sm:w-20 sm:h-20" />
             </div>
@@ -686,15 +817,15 @@ export function RankingClient({
             </div>
           </div>
 
-          {/* Ranks 4..Top 10% Soft Cafe List */}
+          {/* Ranks 4..Top 10% */}
           <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between px-1 pb-2 border-b border-[#F2E9DF]">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-2 border-b border-[#F2E9DF]">
               <h2 className="text-sm font-bold text-[#5D4037]">
-                อันดับถัดมา (Top 10%)
+                อันดับถัดมา (Top 10% จาก {totalAgents} คน)
               </h2>
               <span className="text-[11px] font-medium text-[#9A8479]">
                 {restEntries.length > 0
-                  ? `อันดับ 4–${restEntries[restEntries.length - 1].rank}`
+                  ? `อันดับ 4–${restEntries[restEntries.length - 1].rank} (สูงสุด ${top10Limit} คน)`
                   : 'ยังไม่มีรายการเพิ่มเติม'}
               </span>
             </div>
@@ -703,16 +834,18 @@ export function RankingClient({
               <div className="space-y-2">
                 {restEntries.map((entry) => {
                   const isMe = entry.userId === currentUser.id;
+                  const bCount = badgeCounts[entry.userId] || 0;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={entry.userId}
-                      className={`flex items-center gap-3 sm:gap-4 px-3.5 py-3 rounded-2xl border transition-colors ${
+                      onClick={() => handleOpenPeekShelf(entry)}
+                      className={`w-full text-left flex items-center gap-3 sm:gap-4 px-3.5 py-3 rounded-2xl border transition-colors cursor-pointer ${
                         isMe
-                          ? 'bg-[#FFF5F0] border-[#F0C8BC]'
+                          ? 'bg-[#FFF5F0] border-[#F0C8BC] hover:bg-[#FFEFE8]'
                           : 'bg-[#FFFDF9] border-[#EFE6DC] hover:bg-[#FAF6F0]'
                       }`}
                     >
-                      {/* Clean flat rank number */}
                       <div
                         className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0 border ${
                           isMe
@@ -746,6 +879,10 @@ export function RankingClient({
                             @{entry.maskedUsername}
                           </span>
                           <CompactRankPill orderCount={entry.orderCount} />
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white border border-[#E8DCCF] text-[9px] font-medium text-[#8D6E63]">
+                            <Eye className="w-2.5 h-2.5" />
+                            <span>{bCount > 0 ? `${bCount} เหรียญ` : 'ดูชั้นวาง'}</span>
+                          </span>
                         </div>
                       </div>
 
@@ -755,7 +892,7 @@ export function RankingClient({
                         </p>
                         <p className="text-[10px] font-medium text-[#9A8479]">ออเดอร์</p>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -767,7 +904,6 @@ export function RankingClient({
               </div>
             )}
 
-            {/* Current User Summary Row (only when outside Top 10% and not Admin) */}
             {!isAdmin && !myIsInTop10 && (
               <div className="pt-4 border-t border-[#F2E9DF] space-y-2">
                 <p className="text-[11px] font-bold text-[#9A8479] px-1">
@@ -807,6 +943,256 @@ export function RankingClient({
             <p className="text-center text-[11px] text-[#A69288] font-medium pt-3 border-t border-[#F2E9DF]">
               นับเฉพาะออเดอร์ที่สำเร็จภายในไตรมาส (Q1: ม.ค.–มี.ค., Q2: เม.ย.–มิ.ย., Q3: ก.ค.–ก.ย., Q4: ต.ค.–ธ.ค.) ตามเวลาประเทศไทย และรีแรงค์อัตโนมัติทุกต้นไตรมาส
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================ */}
+      {/* STEP 3: MY 3-TIER BADGE SHELF + QUESTS                           */}
+      {/* ================================================================ */}
+      {step === 'shelf' && (
+        <div className="space-y-5">
+          {/* My 3-tier cafe display shelf */}
+          <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-7 space-y-5">
+            <div className="flex items-center gap-3 pb-4 border-b border-[#F2E9DF]">
+              <div className="p-1 rounded-full bg-white border border-[#E8DCCF]">
+                <SoftAvatar
+                  src={currentUser.avatarUrl}
+                  name={currentUser.profileName}
+                  sizeClass="w-12 h-12"
+                  initialSizeClass="text-base"
+                />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-[#E5989B]">ตู้โชว์ประจำตัว</p>
+                <h2 className="text-base sm:text-lg font-black text-[#5D4037] truncate">
+                  {currentUser.profileName}
+                </h2>
+              </div>
+            </div>
+
+            <BadgeShelf
+              badges={myBadges}
+              title="ชั้นวางเหรียญตรา 3 ชั้น"
+              subtitle="แตะที่เหรียญแต่ละอันเพื่อดูรายละเอียดและวันที่ได้รับ"
+              slotsPerShelf={4}
+              minShelves={3}
+            />
+          </div>
+
+          {/* Quests list */}
+          <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-7 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F2E9DF]">
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-[#5D4037]">
+                  เควสรับเหรียญตรา
+                </h2>
+                <p className="text-[11px] text-[#9A8479]">
+                  ทำเงื่อนไขครบแล้วกดรับเหรียญขึ้นชั้นวางได้ทันที
+                </p>
+              </div>
+              {claimableCount > 0 && (
+                <span className="px-3 py-1 rounded-full bg-[#FFF0EB] border border-[#F3CBC0] text-[11px] font-bold text-[#9A5B47]">
+                  พร้อมรับ {claimableCount} เหรียญ
+                </span>
+              )}
+            </div>
+
+            {questNotice && (
+              <div
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold border ${
+                  questNotice.type === 'success'
+                    ? 'bg-[#EEF5F0] text-[#4B6B58] border-[#CFE0D4]'
+                    : 'bg-[#FFF0EB] text-[#A44D3D] border-[#F3CBC0]'
+                }`}
+              >
+                {questNotice.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                )}
+                <span>{questNotice.text}</span>
+              </div>
+            )}
+
+            {myQuests.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#E8DCCF] bg-[#FFFDF9] p-6 text-center text-xs text-[#9A8479]">
+                ยังไม่มีเควสเปิดอยู่ในขณะนี้ รอติดตามเควสใหม่จากทางร้านได้เลย
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {myQuests.map((q) => {
+                  const unit = getQuestUnit(q.type);
+                  return (
+                    <div
+                      key={q.id}
+                      className={`p-4 rounded-2xl border space-y-3 ${
+                        q.claimed
+                          ? 'bg-[#FAF8F5] border-[#E8DCCF]'
+                          : q.canClaim
+                            ? 'bg-[#FFF7F3] border-[#F0C8BC]'
+                            : 'bg-[#FFFDF9] border-[#EFE6DC]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <div className="w-12 h-12 rounded-full bg-white border border-[#E8DCCF] flex items-center justify-center p-1.5 flex-shrink-0">
+                          <BadgeIconArtwork
+                            iconKey={q.rewardBadge.iconKey}
+                            imageUrl={q.rewardBadge.imageUrl}
+                            alt={q.rewardBadge.name}
+                            className="w-full h-full"
+                          />
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h3 className="text-xs sm:text-sm font-bold text-[#5D4037]">
+                              {q.title}
+                            </h3>
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-[#E8DCCF] text-[9px] font-bold text-[#8D6E63]">
+                              {q.effectiveSeasonLabel}
+                            </span>
+                          </div>
+                          {q.description && (
+                            <p className="text-[11px] text-[#8D6E63]">{q.description}</p>
+                          )}
+                          <p className="text-[10px] text-[#9A8479] font-medium">
+                            รางวัล: {q.rewardBadge.name} • {getQuestTypeLabel(q.type)}
+                          </p>
+                        </div>
+
+                        <div className="flex-shrink-0 self-center">
+                          {q.claimed ? (
+                            <span className="px-3 py-1.5 rounded-full bg-[#E5EFE8] border border-[#CFE0D4] text-[#4B6B58] text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap">
+                              <Check className="w-3 h-3" />
+                              <span>ได้รับแล้ว</span>
+                            </span>
+                          ) : q.canClaim ? (
+                            <button
+                              type="button"
+                              disabled={claimingQuestId === q.id}
+                              onClick={() => handleClaimQuest(q.id)}
+                              className="px-4 py-1.5 rounded-full bg-[#FFB4A2] hover:bg-[#FFA590] disabled:opacity-60 text-[#4E342E] text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              {claimingQuestId === q.id ? 'กำลังรับ...' : 'รับเหรียญ'}
+                            </button>
+                          ) : q.type === 'MANUAL' ? (
+                            <span className="px-3 py-1.5 rounded-full bg-[#FAF4EC] border border-[#E8DCCF] text-[#9A8479] text-[10px] font-bold whitespace-nowrap">
+                              แอดมินแจกเอง
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-bold text-[#8D6E63] whitespace-nowrap">
+                              {q.percent}%
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {q.type !== 'MANUAL' && (
+                        <div className="space-y-1">
+                          <div className="w-full h-2 rounded-full bg-[#F2E9DF] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                q.claimed ? 'bg-[#B9D1C0]' : 'bg-[#F2B5A5]'
+                              }`}
+                              style={{ width: `${Math.max(q.percent, q.currentValue > 0 ? 3 : 0)}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] font-medium text-[#9A8479]">
+                            <span>
+                              {q.currentValue.toLocaleString()} / {q.targetValue.toLocaleString()} {unit}
+                            </span>
+                            <span>
+                              {q.claimed
+                                ? 'เก็บเข้าชั้นวางแล้ว'
+                                : q.canClaim
+                                  ? 'ครบเงื่อนไขแล้ว กดรับได้เลย'
+                                  : `เหลืออีก ${Math.max(0, q.targetValue - q.currentValue).toLocaleString()} ${unit}`}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================ */}
+      {/* MODAL: PEEK AT A TOP 10% AGENT'S 3-TIER BADGE SHELF              */}
+      {/* ================================================================ */}
+      {peekAgent && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#5D4037]/25 backdrop-blur-xs"
+          onClick={() => setPeekAgent(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-[#FFFDF9] border border-[#E8DCCF] rounded-[2rem] overflow-hidden max-h-[88vh] flex flex-col"
+          >
+            {/* Header */}
+            <div className="px-5 py-4 bg-[#FAF4EC] border-b border-[#E8DCCF] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-0.5 rounded-full bg-white border border-[#E8DCCF]">
+                  <SoftAvatar
+                    src={peekAgent.avatarUrl}
+                    name={peekAgent.profileName}
+                    sizeClass="w-11 h-11"
+                    initialSizeClass="text-sm"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-[#E8DCCF] text-[10px] font-bold text-[#8D6E63]">
+                      No.{peekAgent.rank}
+                    </span>
+                    <p className="text-sm font-black text-[#5D4037] truncate">
+                      {peekAgent.profileName}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="text-[10px] font-mono text-[#9A8479]">
+                      @{peekAgent.maskedUsername}
+                    </span>
+                    <CompactRankPill orderCount={peekAgent.orderCount} />
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPeekAgent(null)}
+                className="p-1.5 rounded-full text-[#8D6E63] hover:bg-white transition-colors cursor-pointer flex-shrink-0"
+                aria-label="ปิด"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5 overflow-y-auto">
+              {peekLoading ? (
+                <div className="py-12 text-center text-xs text-[#9A8479]">
+                  กำลังเปิดชั้นเหรียญตรา...
+                </div>
+              ) : peekError ? (
+                <div className="py-10 text-center text-xs text-[#A44D3D]">
+                  {peekError}
+                </div>
+              ) : (
+                <BadgeShelf
+                  badges={peekBadges}
+                  title={`ชั้นสะสมเหรียญตราของ ${peekAgent.profileName}`}
+                  subtitle={`${peekAgent.orderCount.toLocaleString()} ออเดอร์ในไตรมาส ${quarter.label}`}
+                  emptyText="ตัวแทนคนนี้ยังไม่มีเหรียญตราบนชั้นวาง"
+                  slotsPerShelf={4}
+                  minShelves={3}
+                />
+              )}
+            </div>
           </div>
         </div>
       )}

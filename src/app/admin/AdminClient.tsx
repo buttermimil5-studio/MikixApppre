@@ -77,8 +77,10 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Award,
 } from 'lucide-react';
 import { isYouTubeUrl, extractYouTubeVideoId } from '@/lib/youtube';
+import { BadgesTab } from './BadgesTab';
 
 interface AdminClientProps {
   initialStats: any;
@@ -110,7 +112,7 @@ export function AdminClient({
   initialMusicTracks = [],
 }: AdminClientProps) {
   const [activeTab, setActiveTab] = useState<
-    'DASHBOARD' | 'ORDERS' | 'STOCKS' | 'PRODUCTS' | 'USERS' | 'SLIPS' | 'BANK_ACCOUNTS' | 'MUSIC' | 'SETTINGS' | 'LOGS'
+    'DASHBOARD' | 'ORDERS' | 'STOCKS' | 'PRODUCTS' | 'USERS' | 'SLIPS' | 'BANK_ACCOUNTS' | 'MUSIC' | 'BADGES' | 'SETTINGS' | 'LOGS'
   >('DASHBOARD');
 
   const [stats, setStats] = useState(initialStats);
@@ -460,6 +462,7 @@ export function AdminClient({
     { id: 'SLIPS', label: 'ตรวจสอบสลิป', icon: CreditCard },
     { id: 'BANK_ACCOUNTS', label: 'บัญชีธนาคาร', icon: Building },
     { id: 'MUSIC', label: 'เพลงคาเฟ่', icon: Music },
+    { id: 'BADGES', label: 'เหรียญ & เควส', icon: Award },
     { id: 'SETTINGS', label: 'ตั้งค่าร้านค้า', icon: Settings },
     { id: 'LOGS', label: 'ประวัติ Audit Logs', icon: History },
   ];
@@ -3040,6 +3043,8 @@ export function AdminClient({
       )}
 
       {/* TAB 7: AUDIT LOGS */}
+      {activeTab === 'BADGES' && <BadgesTab />}
+
       {activeTab === 'LOGS' && (
         <div className="miki-card p-6 bg-white border border-[#E8DCCF] space-y-4">
           <h2 className="text-lg font-black text-[#5D4037]">ประวัติการแก้ไขข้อมูลของแอดมิน (Audit Logs)</h2>
