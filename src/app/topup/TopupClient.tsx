@@ -301,6 +301,7 @@ export function TopupClient({
                       <img
                         src={promptPayQrUrl}
                         alt="PromptPay QR Code"
+                        data-allow-save="true"
                         className="w-full h-full object-contain"
                       />
                     </div>
@@ -336,6 +337,7 @@ export function TopupClient({
                         <img
                           src={currentQrUrl}
                           alt="Bank Account QR Code"
+                          data-allow-save="true"
                           className="w-full h-full object-contain"
                         />
                       ) : (

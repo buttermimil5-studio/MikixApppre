@@ -32,7 +32,14 @@ export function AvatarWithFrame({
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={alt} className="w-full h-full object-cover rounded-full" />
+        <img
+          src={src}
+          alt={alt}
+          draggable={false}
+          className={`w-full h-full rounded-full ${
+            src.startsWith('/avatars/') ? 'object-contain p-0.5' : 'object-cover'
+          }`}
+        />
       ) : (
         <div className="w-full h-full flex items-center justify-center bg-[#FFF8F3] text-[#8D6E63] font-black text-sm">
           {alt?.charAt(0)?.toUpperCase() || 'M'}

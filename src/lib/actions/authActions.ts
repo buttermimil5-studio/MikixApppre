@@ -1,7 +1,14 @@
 'use server';
 
 import prisma from '@/lib/prisma';
-import { hashPassword, verifyPassword, createSessionToken, COOKIE_NAME, getCurrentUser } from '@/lib/auth';
+import {
+  hashPassword,
+  verifyPassword,
+  createSessionToken,
+  COOKIE_NAME,
+  getCurrentUser,
+  invalidateUserCache,
+} from '@/lib/auth';
 import { cookies } from 'next/headers';
 
 export async function loginAction(formData: FormData) {
@@ -160,6 +167,7 @@ export async function updateProfileAction(data: {
       },
     });
 
+    invalidateUserCache(user.id);
     return { success: true, user: updated };
   } catch (error) {
     console.error('Update profile error:', error);

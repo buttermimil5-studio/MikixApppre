@@ -208,4 +208,24 @@
   animation: confettiBurst var(--dur, 1100ms) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms) forwards;
 }
 
+/* Global protection against long-press / drag / right-click image saving.
+   Payment QR codes opt out via data-allow-save="true" so customers can still pay. */
+img:not([data-allow-save="true"]),
+picture:not([data-allow-save="true"]) {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  user-select: none !important;
+  -webkit-user-drag: none !important;
+  pointer-events: none;
+}
+
+[data-protect-img] {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  -moz-user-select: none !important;
+  user-select: none !important;
+  -webkit-user-drag: none !important;
+}
+
 

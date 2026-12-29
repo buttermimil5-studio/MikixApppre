@@ -578,6 +578,7 @@ export function ProductModal({
                     <img
                       src={promptPayQrUrl}
                       alt="PromptPay QR"
+                      data-allow-save="true"
                       className="w-40 h-40 sm:w-44 sm:h-44 object-contain mx-auto"
                     />
                   </div>

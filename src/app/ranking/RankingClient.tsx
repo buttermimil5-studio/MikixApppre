@@ -170,7 +170,14 @@ function SoftAvatar({
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={name} className="w-full h-full object-cover" />
+        <img
+          src={src}
+          alt={name}
+          draggable={false}
+          className={`w-full h-full ${
+            src.startsWith('/avatars/') ? 'object-contain p-0.5' : 'object-cover'
+          }`}
+        />
       ) : (
         <span className={`font-bold select-none ${textClass} ${initialSizeClass}`}>
           {(name || 'M').trim().charAt(0).toUpperCase()}

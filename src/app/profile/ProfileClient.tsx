@@ -66,10 +66,12 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
   };
 
   const sampleAvatars = [
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&auto=format&fit=crop&q=80',
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
+    '/avatars/cat-1.webp',
+    '/avatars/cat-2.webp',
+    '/avatars/cat-3.webp',
+    '/avatars/cat-4.webp',
+    '/avatars/cat-5.webp',
+    '/avatars/cat-6.webp',
   ];
 
   return (
@@ -237,27 +239,39 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
               <ImageIcon className="w-3.5 h-3.5 text-[#FFB4A2]" /> ลิงก์รูปโปรไฟล์ (URL)
             </label>
             <input
-              type="url"
+              type="text"
               value={avatarUrl}
               onChange={(e) => setAvatarUrl(e.target.value)}
               className="w-full miki-input text-xs font-medium"
-              placeholder="https://example.com/avatar.jpg"
+              placeholder="เลือกรูปน้องแมวด้านล่าง หรือวางลิงก์รูป https://..."
             />
 
-            {/* Quick avatar samples */}
-            <div className="flex items-center gap-2 pt-1">
-              <span className="text-[10px] text-[#8D6E63] font-medium">รูปตัวอย่าง:</span>
-              {sampleAvatars.map((url, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setAvatarUrl(url)}
-                  className="w-6 h-6 rounded-full overflow-hidden border border-[#FFD9CE] hover:scale-110 transition-transform cursor-pointer"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt={`Sample ${idx}`} className="w-full h-full object-cover" />
-                </button>
-              ))}
+            {/* Cute cat sample avatars */}
+            <div className="flex flex-wrap items-center gap-2 pt-1.5">
+              <span className="text-[11px] text-[#8D6E63] font-medium">รูปตัวอย่าง:</span>
+              {sampleAvatars.map((url, idx) => {
+                const isSelected = avatarUrl === url;
+                return (
+                  <button
+                    key={url}
+                    type="button"
+                    data-protect-img=""
+                    onClick={() => setAvatarUrl(url)}
+                    className={`w-11 h-11 rounded-full overflow-hidden bg-[#FFF8F3] p-0.5 transition-transform hover:scale-105 cursor-pointer border-2 ${
+                      isSelected ? 'border-[#E5989B]' : 'border-[#E8DCCF] hover:border-[#FFD9CE]'
+                    }`}
+                    aria-label={`เลือกรูปโปรไฟล์น้องแมว ${idx + 1}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt={`รูปโปรไฟล์น้องแมว ${idx + 1}`}
+                      draggable={false}
+                      className="w-full h-full object-contain rounded-full"
+                    />
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

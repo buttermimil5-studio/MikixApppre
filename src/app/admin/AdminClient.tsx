@@ -2862,6 +2862,7 @@ export function AdminClient({
                       <img
                         src={b.qrCodeUrl}
                         alt="QR Code"
+                        data-allow-save="true"
                         className="w-24 h-24 mx-auto object-contain rounded-lg border border-[#FFD9CE]"
                       />
                     </div>

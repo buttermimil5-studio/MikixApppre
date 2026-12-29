@@ -269,6 +269,7 @@ export default function InteractiveMascot() {
 
           {/* Sprite frame (Retina 800x800 atlas scaled down to 420x420, 84px per cell) */}
           <div
+            data-protect-img=""
             style={{
               width: '84px',
               height: '84px',

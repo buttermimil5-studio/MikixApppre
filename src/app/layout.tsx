@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { SoundEffectProvider } from "@/components/SoundEffectProvider";
 import { BakeryMusicPlayer } from "@/components/BakeryMusicPlayer";
+import { ImageGuard } from "@/components/ImageGuard";
 
 export const metadata: Metadata = {
   title: "Miki App Store - เว็บกดของแอพพรี สำหรับลูกค้าและตัวแทน",
@@ -17,6 +18,7 @@ export default function RootLayout({
     <html lang="th" className="h-full">
       <body className="min-h-full flex flex-col font-sans bg-[#FFFDF8] text-[#5C3D2E] pb-24">
         <SoundEffectProvider />
+        <ImageGuard />
         {children}
         <BakeryMusicPlayer />
       </body>
