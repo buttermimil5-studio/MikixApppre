@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getMyYearWrappedAction,
   type YearWrappedDataDTO,
@@ -92,9 +93,9 @@ export function YearWrappedModal({
     }
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-[#5D4037]/25 backdrop-blur-xs"
+      className="fixed inset-0 z-[105] flex items-center justify-center p-4 bg-[#5D4037]/25 backdrop-blur-xs overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -343,6 +344,9 @@ export function YearWrappedModal({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(modalContent, document.body);
 }
 
 /**

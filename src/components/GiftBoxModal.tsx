@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
   getMyPendingGiftsAction,
@@ -188,9 +189,9 @@ export function CozyGreetingCardModal({
   onContinue: () => void;
   onClose: () => void;
 }) {
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center p-4 bg-[#5D4037]/25 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#5D4037]/25 backdrop-blur-xs overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -256,6 +257,9 @@ export function CozyGreetingCardModal({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(modalContent, document.body);
 }
 
 function getTodayBangkokDate(): string {
@@ -469,12 +473,15 @@ export function GiftBoxTrigger({
         </button>
       )}
 
-      {/* Flat Cozy Cafe Gift Box Modal */}
-      {modalOpen && activeGift && (
-        <div
-          className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-[#5D4037]/25 backdrop-blur-xs"
-          onClick={handleClose}
-        >
+      {/* Flat Cozy Cafe Gift Box Modal (portaled to document.body so header backdrop-blur never traps it) */}
+      {modalOpen &&
+        activeGift &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#5D4037]/25 backdrop-blur-xs overflow-y-auto"
+            onClick={handleClose}
+          >
           <div
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-sm bg-[#FFFDF9] border border-[#E8DCCF] rounded-[2rem] p-6 sm:p-7 text-center space-y-5 relative"
@@ -681,8 +688,9 @@ export function GiftBoxTrigger({
               </div>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </>
   );
 }
