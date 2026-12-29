@@ -5,6 +5,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { getStoreSettingCached } from '@/lib/storeCache';
 import { getQuarterlyLeaderboardCached } from '@/lib/rankingData';
 import { getMyBadgesAndQuestsAction } from '@/lib/actions/badgeActions';
+import { getMyOpenedGiftsAction } from '@/lib/actions/giftActions';
 import { Navbar } from '@/components/Navbar';
 import { RankingClient } from './RankingClient';
 
@@ -34,7 +35,7 @@ export default async function RankingPage({
 
   const topUserIds = topEntries.map((e) => e.userId);
 
-  const [myShelfData, badgeCountGroups] = await Promise.all([
+  const [myShelfData, badgeCountGroups, myOpenedGifts] = await Promise.all([
     getMyBadgesAndQuestsAction().catch(() => ({
       success: true as const,
       badges: [],
@@ -49,6 +50,7 @@ export default async function RankingPage({
           })
           .catch(() => [])
       : Promise.resolve([]),
+    getMyOpenedGiftsAction().catch(() => []),
   ]);
 
   const badgeCounts: Record<string, number> = {};
@@ -79,6 +81,7 @@ export default async function RankingPage({
           badgeCounts={badgeCounts}
           initialMyBadges={myShelfData.badges}
           initialMyQuests={myShelfData.quests}
+          initialMyOpenedGifts={myOpenedGifts}
           currentUser={{
             id: user.id,
             profileName: user.profileName || user.username,

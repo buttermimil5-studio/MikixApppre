@@ -38,6 +38,21 @@ export interface PendingGiftDTO {
   createdAt: string;
 }
 
+export interface OpenedGiftKeepsakeDTO {
+  id: string;
+  title: string;
+  message: string;
+  rewardType: 'CREDIT' | 'APP_PRODUCT' | 'CONTACT_ITEM';
+  creditAmount: number;
+  productName: string | null;
+  orderNumber: string | null;
+  itemName: string | null;
+  contactUrl: string | null;
+  contactNote: string | null;
+  openedAt: string;
+  createdAt: string;
+}
+
 export interface OpenedGiftResultDTO {
   id: string;
   title: string;
@@ -84,6 +99,69 @@ export async function getMyPendingGiftsAction(): Promise<PendingGiftDTO[]> {
     title: g.title,
     createdAt: g.createdAt.toISOString(),
   }));
+}
+
+/**
+ * Fetches opened gift boxes belonging to the current user so they can be re-viewed
+ * as keepsake cards in the badge shelf tab.
+ */
+export async function getMyOpenedGiftsAction(): Promise<OpenedGiftKeepsakeDTO[]> {
+  const user = await getCurrentUser();
+  if (!user) return [];
+
+  const gifts = await prisma.giftReward.findMany({
+    where: {
+      userId: user.id,
+      status: 'OPENED',
+    },
+    include: {
+      product: { select: { name: true } },
+    },
+    orderBy: [{ openedAt: 'desc' }, { createdAt: 'desc' }],
+    take: 50,
+  });
+
+  if (gifts.length === 0) return [];
+
+  const needsFallbackLine = gifts.some(
+    (g) => g.rewardType === 'CONTACT_ITEM' && !resolveLineUrl(g.contactUrl)
+  );
+  let fallbackUrl: string | null = null;
+  if (needsFallbackLine) {
+    const storeSetting = await prisma.storeSetting.findUnique({
+      where: { id: 'default' },
+      select: { contactLine: true },
+    });
+    fallbackUrl = resolveLineUrl(storeSetting?.contactLine);
+  }
+
+  return gifts.map((g) => {
+    const rewardType: 'CREDIT' | 'APP_PRODUCT' | 'CONTACT_ITEM' =
+      g.rewardType === 'CREDIT' || g.rewardType === 'APP_PRODUCT'
+        ? g.rewardType
+        : 'CONTACT_ITEM';
+
+    return {
+      id: g.id,
+      title: g.title,
+      message: g.message || '',
+      rewardType,
+      creditAmount: Number(g.creditAmount) || 0,
+      productName: g.product?.name || null,
+      orderNumber: g.orderNumber || null,
+      itemName: g.itemName || null,
+      contactUrl:
+        rewardType === 'CONTACT_ITEM'
+          ? resolveLineUrl(g.contactUrl) || fallbackUrl
+          : null,
+      contactNote:
+        rewardType === 'CONTACT_ITEM'
+          ? g.contactNote || 'แคปหน้าจอนี้แล้วกดปุ่มด้านล่างเพื่อทักมารับของขวัญได้เลย'
+          : null,
+      openedAt: (g.openedAt || g.createdAt).toISOString(),
+      createdAt: g.createdAt.toISOString(),
+    };
+  });
 }
 
 /**

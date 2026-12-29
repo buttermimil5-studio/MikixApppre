@@ -143,7 +143,7 @@ export function ProfileClient({ user, agentStats }: ProfileClientProps) {
                     href="/ranking?tab=shelf"
                     className="text-[11px] font-bold text-[#8D6E63] hover:text-[#5D4037] underline whitespace-nowrap"
                   >
-                    ชั้นเหรียญตรา
+                    ชั้นเหรียญ & การ์ดของขวัญ
                   </Link>
                   <Link
                     href="/ranking"

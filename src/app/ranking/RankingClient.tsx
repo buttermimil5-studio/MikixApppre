@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import {
   RANK_TIERS,
   RankTier,
@@ -13,11 +15,13 @@ import {
   type EarnedBadgeDTO,
   type QuestProgressDTO,
 } from '@/lib/actions/badgeActions';
+import type { OpenedGiftKeepsakeDTO } from '@/lib/actions/giftActions';
 import {
   getQuestTypeLabel,
   getQuestUnit,
 } from '@/lib/badges';
 import { BadgeShelf, BadgeIconArtwork } from '@/components/BadgeShelf';
+import { CozyGiftBoxSvg } from '@/components/GiftBoxModal';
 import {
   WheatStalkIcon,
   BaguetteIcon,
@@ -36,6 +40,7 @@ import {
   Eye,
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
 } from 'lucide-react';
 
 interface RankingClientProps {
@@ -54,6 +59,7 @@ interface RankingClientProps {
   badgeCounts: Record<string, number>;
   initialMyBadges: EarnedBadgeDTO[];
   initialMyQuests: QuestProgressDTO[];
+  initialMyOpenedGifts: OpenedGiftKeepsakeDTO[];
   currentUser: {
     id: string;
     profileName: string;
@@ -244,6 +250,7 @@ export function RankingClient({
   badgeCounts: initialBadgeCounts,
   initialMyBadges,
   initialMyQuests,
+  initialMyOpenedGifts,
   currentUser,
   myRank,
   myOrderCount,
@@ -255,6 +262,7 @@ export function RankingClient({
   const [badgeCounts, setBadgeCounts] = useState<Record<string, number>>(initialBadgeCounts);
   const [claimingQuestId, setClaimingQuestId] = useState<string | null>(null);
   const [questNotice, setQuestNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [selectedGift, setSelectedGift] = useState<OpenedGiftKeepsakeDTO | null>(null);
 
   // Peek at another Top 10% agent's 3-tier badge shelf modal
   const [peekAgent, setPeekAgent] = useState<RankedAgentEntry | null>(null);
@@ -338,6 +346,49 @@ export function RankingClient({
     } finally {
       setClaimingQuestId(null);
     }
+  };
+
+  const formatThaiGiftDate = (iso: string, withTime = false) => {
+    try {
+      return new Intl.DateTimeFormat('th-TH', {
+        timeZone: 'Asia/Bangkok',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
+      }).format(new Date(iso));
+    } catch {
+      return '';
+    }
+  };
+
+  const getGiftTypeMeta = (rewardType: OpenedGiftKeepsakeDTO['rewardType']) => {
+    if (rewardType === 'CREDIT') {
+      return {
+        label: 'เครดิต',
+        pillClass: 'bg-[#FAF2E1] border-[#E4CDA2] text-[#8F6E3D]',
+      };
+    }
+    if (rewardType === 'APP_PRODUCT') {
+      return {
+        label: 'แอพในร้าน',
+        pillClass: 'bg-[#EEF5F0] border-[#CFE0D4] text-[#4B6B58]',
+      };
+    }
+    return {
+      label: 'ของขวัญพิเศษ',
+      pillClass: 'bg-[#FFF0EB] border-[#F3CBC0] text-[#9A5B47]',
+    };
+  };
+
+  const getGiftSummaryLine = (gift: OpenedGiftKeepsakeDTO) => {
+    if (gift.rewardType === 'CREDIT') {
+      return `+${gift.creditAmount.toLocaleString()} เครดิต`;
+    }
+    if (gift.rewardType === 'APP_PRODUCT') {
+      return gift.productName || 'สินค้าจากทางร้าน';
+    }
+    return gift.itemName || 'ของขวัญพิเศษจากทางร้าน';
   };
 
   const claimableCount = myQuests.filter((q) => q.canClaim).length;
@@ -1118,6 +1169,84 @@ export function RankingClient({
               </div>
             )}
           </div>
+
+          {/* Opened Gift Card Keepsake Collection */}
+          <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-7 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F2E9DF]">
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-[#5D4037]">
+                  การ์ดของขวัญที่สะสม
+                </h2>
+                <p className="text-[11px] text-[#9A8479]">
+                  เก็บไว้เปิดอ่านคำอวยพรและดูของขวัญย้อนหลังได้ตลอด
+                </p>
+              </div>
+              {initialMyOpenedGifts.length > 0 && (
+                <span className="px-3 py-1 rounded-full bg-[#FAF4EC] border border-[#E8DCCF] text-[11px] font-bold text-[#7D6659]">
+                  สะสมแล้ว {initialMyOpenedGifts.length} ใบ
+                </span>
+              )}
+            </div>
+
+            {initialMyOpenedGifts.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#E8DCCF] bg-[#FFFDF9] p-6 text-center text-xs text-[#9A8479] leading-relaxed">
+                ยังไม่มีการ์ดของขวัญที่เปิดแล้ว เมื่อได้รับและเปิดกล่องของขวัญจากทางร้าน การ์ดจะถูกเก็บสะสมไว้ที่นี่ให้ดูซ้ำได้เสมอ
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {initialMyOpenedGifts.map((gift) => {
+                  const typeMeta = getGiftTypeMeta(gift.rewardType);
+                  return (
+                    <button
+                      key={gift.id}
+                      type="button"
+                      onClick={() => setSelectedGift(gift)}
+                      className="group rounded-2xl border border-[#EFE3D7] hover:border-[#E5C8B8] bg-[#FFFDF8] hover:bg-[#FFF8F2] p-4 text-left flex flex-col gap-3 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="w-12 h-12 rounded-full bg-white border border-[#E8DCCF] flex items-center justify-center p-1 flex-shrink-0">
+                          <CozyGiftBoxSvg opened={true} className="w-10 h-10" />
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${typeMeta.pillClass}`}
+                        >
+                          {typeMeta.label}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1 flex-1 min-w-0">
+                        <h3 className="text-xs sm:text-sm font-bold text-[#5D4037] line-clamp-1">
+                          {gift.title}
+                        </h3>
+                        {gift.message ? (
+                          <p className="text-[11px] text-[#8D6E63] line-clamp-2 leading-relaxed">
+                            {gift.message}
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-[#B09B90]">
+                            ของขวัญจากทางร้าน
+                          </p>
+                        )}
+                        <p className="text-[11px] font-bold text-[#9A5B47] pt-0.5 truncate">
+                          {getGiftSummaryLine(gift)}
+                        </p>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-[#F2E9DF] flex items-center justify-between gap-2 text-[10px]">
+                        <span className="text-[#9A8479] font-medium">
+                          {formatThaiGiftDate(gift.openedAt)}
+                        </span>
+                        <span className="text-[#8D6E63] group-hover:text-[#5D4037] font-bold inline-flex items-center gap-1">
+                          <Eye className="w-3 h-3" />
+                          <span>เปิดอ่านการ์ด</span>
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1196,6 +1325,139 @@ export function RankingClient({
           </div>
         </div>
       )}
+
+      {/* ================================================================ */}
+      {/* MODAL: RE-VIEW OPENED GIFT KEEPSAKE CARD (PORTALED TO BODY)      */}
+      {/* ================================================================ */}
+      {selectedGift &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#5D4037]/25 backdrop-blur-xs overflow-y-auto"
+            onClick={() => setSelectedGift(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-[#FFFDF9] border border-[#E8DCCF] rounded-[2rem] p-3 relative"
+            >
+              <div className="relative rounded-[1.5rem] border border-[#F0E3D5] bg-[#FFFDF8] px-6 sm:px-7 py-7 text-center space-y-4 overflow-hidden">
+                <div className="absolute -left-3 -top-2 opacity-[0.14] pointer-events-none">
+                  <WheatStalkIcon className="w-16 h-16" />
+                </div>
+                <div className="absolute -right-3 -bottom-2 opacity-[0.12] pointer-events-none">
+                  <CroissantIcon className="w-16 h-16" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedGift(null)}
+                  className="absolute right-3 top-3 p-1.5 rounded-full text-[#9A8479] hover:text-[#5D4037] hover:bg-[#FAF4EC] transition-colors cursor-pointer z-10"
+                  aria-label="ปิด"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <div className="relative z-10 flex flex-col items-center gap-2">
+                  <CozyGiftBoxSvg opened={true} className="w-24 h-24" />
+                  <span
+                    className={`px-3 py-0.5 rounded-full border text-[10px] font-bold ${
+                      getGiftTypeMeta(selectedGift.rewardType).pillClass
+                    }`}
+                  >
+                    การ์ดของขวัญที่สะสม • {getGiftTypeMeta(selectedGift.rewardType).label}
+                  </span>
+                  <h2 className="text-lg sm:text-xl font-black text-[#5D4037] leading-snug pt-0.5">
+                    {selectedGift.title}
+                  </h2>
+                  {selectedGift.message && (
+                    <>
+                      <div className="w-10 h-0.5 rounded-full bg-[#EBD9C8] my-0.5" />
+                      <p className="text-xs sm:text-sm text-[#6D4C41] leading-relaxed whitespace-pre-line max-w-xs">
+                        {selectedGift.message}
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                {selectedGift.rewardType === 'CREDIT' && (
+                  <div className="relative z-10 p-4 rounded-2xl bg-[#FAF4EC] border border-[#E8DCCF] space-y-1">
+                    <p className="text-[11px] font-bold text-[#9A8479]">ของขวัญที่ได้รับ</p>
+                    <p className="text-2xl font-black text-[#5D4037]">
+                      +{selectedGift.creditAmount.toLocaleString()} เครดิต
+                    </p>
+                    <p className="text-[11px] text-[#7D6659]">
+                      เติมเข้ากระเป๋าอัตโนมัติเรียบร้อยแล้ว
+                    </p>
+                  </div>
+                )}
+
+                {selectedGift.rewardType === 'APP_PRODUCT' && (
+                  <div className="relative z-10 p-4 rounded-2xl bg-[#FAF4EC] border border-[#E8DCCF] space-y-2.5">
+                    <div>
+                      <p className="text-[10px] font-bold text-[#9A8479]">ของขวัญที่ได้รับ</p>
+                      <p className="text-base font-black text-[#5D4037]">
+                        {selectedGift.productName || 'สินค้าจากทางร้าน'}
+                      </p>
+                      {selectedGift.orderNumber && (
+                        <p className="text-[11px] font-mono text-[#8D6E63] mt-0.5">
+                          {selectedGift.orderNumber}
+                        </p>
+                      )}
+                    </div>
+                    <Link
+                      href="/orders"
+                      className="w-full py-2.5 px-4 rounded-full bg-[#EEF5F0] hover:bg-[#E1ECE4] border border-[#CFE0D4] text-[#4B6B58] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <span>ดูข้อมูลเข้าใช้งานในประวัติการซื้อ</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                )}
+
+                {selectedGift.rewardType === 'CONTACT_ITEM' && (
+                  <div className="relative z-10 p-4 rounded-2xl bg-[#FAF4EC] border border-[#E8DCCF] space-y-3">
+                    <div>
+                      <p className="text-[10px] font-bold text-[#9A8479]">ของขวัญที่ได้รับ</p>
+                      <p className="text-base font-black text-[#5D4037]">
+                        {selectedGift.itemName || 'ของขวัญพิเศษจากทางร้าน'}
+                      </p>
+                    </div>
+                    {selectedGift.contactNote && (
+                      <p className="text-[11px] text-[#7D6659] leading-relaxed">
+                        {selectedGift.contactNote}
+                      </p>
+                    )}
+                    {selectedGift.contactUrl && (
+                      <a
+                        href={selectedGift.contactUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full py-2.5 px-4 rounded-full bg-[#FFF0EB] hover:bg-[#FFE4DA] border border-[#EDC2B4] text-[#8A5040] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <span>กดทักมารับของขวัญ</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                <div className="relative z-10 pt-1 space-y-2.5">
+                  <p className="text-[10px] text-[#9A8479] font-medium">
+                    เปิดกล่องเมื่อ {formatThaiGiftDate(selectedGift.openedAt, true)}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGift(null)}
+                    className="w-full py-2 rounded-full border border-[#E8DCCF] bg-white hover:bg-[#FAF4EC] text-xs font-bold text-[#6D4C41] transition-colors cursor-pointer"
+                  >
+                    ปิดการ์ด
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

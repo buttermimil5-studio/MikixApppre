@@ -667,6 +667,10 @@ export function GiftBoxTrigger({
                   </div>
                 )}
 
+                <p className="text-[10px] text-[#9A8479] text-center">
+                  การ์ดใบนี้ถูกเก็บไว้ดูซ้ำได้ที่หน้า จัดอันดับ &gt; ชั้นเหรียญตรา
+                </p>
+
                 <div className="flex flex-col gap-2">
                   {pendingGifts.length > 0 ? (
                     <button
