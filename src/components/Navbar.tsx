@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { ShokupanIcon } from './BakeryLineIcons';
 import { toggleSound, isSoundEnabled } from '@/lib/soundEffects';
+import { GiftBoxTrigger } from './GiftBoxModal';
 
 interface NavbarProps {
   initialUser: any;
@@ -148,6 +149,9 @@ export function Navbar({ initialUser, storeSetting }: NavbarProps) {
                   </Link>
                 </div>
               )}
+
+              {/* Greeting Card + Gift Box Trigger */}
+              <GiftBoxTrigger isLoggedIn={Boolean(user)} storeSetting={storeSetting} />
 
               {/* Sound Toggle Button */}
               <button

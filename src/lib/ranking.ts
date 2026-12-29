@@ -105,8 +105,8 @@ export const RANK_TIERS: RankTier[] = [
   {
     level: 6,
     id: 'golden_master',
-    name: 'ระดับมาสเตอร์เชฟแมวทอง',
-    shortName: 'มาสเตอร์เชฟแมวทอง',
+    name: 'ระดับมาสเตอร์เชฟเหมียว',
+    shortName: 'มาสเตอร์เชฟเหมียว',
     minOrders: 200,
     maxOrders: null,
     rangeLabel: '200+ ออเดอร์',

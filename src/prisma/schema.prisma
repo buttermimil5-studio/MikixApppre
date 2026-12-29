@@ -26,6 +26,7 @@ model User {
   topups         TopupTransaction[]
   auditLogs      AuditLog[]
   userBadges     UserBadge[]
+  giftRewards    GiftReward[]
 }
 
 model Category {
@@ -65,6 +66,7 @@ model Product {
   accountStocks AccountStock[]
   orders        Order[]
   assignedSlots AccountProfileSlot[] @relation("SlotTargetProduct")
+  giftRewards   GiftReward[]
 
   @@index([categoryId])
   @@index([isActive])
@@ -182,9 +184,14 @@ model StoreSetting {
   bankAccountNumber String  @default("000-0-00000-0")
   promptPayNumber  String   @default("0899999999")
   bankQrUrl        String?
-  slip2goApiKey    String?
-  slip2goSecretKey String?
-  updatedAt        DateTime @updatedAt
+  slip2goApiKey      String?
+  slip2goSecretKey   String?
+  greetingEnabled    Boolean  @default(false)
+  greetingDate       String?  @default("2027-01-01")
+  greetingTitle      String   @default("สวัสดีปีใหม่ 2570")
+  greetingMessage    String   @default("ขอบคุณที่อยู่ด้วยกันตลอดปีที่ผ่านมานะคะ ขอให้ปีใหม่นี้เต็มไปด้วยความสุขและขายดีทุกวันเลย")
+  greetingButtonText String   @default("รับพรและเปิดของขวัญ")
+  updatedAt          DateTime @updatedAt
 }
 
 model AuditLog {
@@ -289,6 +296,32 @@ model UserBadge {
   @@index([userId])
   @@index([badgeId])
 }
+
+model GiftReward {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  message      String    @default("")
+  rewardType   String    @default("CREDIT") // CREDIT, APP_PRODUCT, CONTACT_ITEM
+  creditAmount Float     @default(0.0)
+  productId    String?
+  product      Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+  itemName     String?
+  contactUrl   String?
+  contactNote  String?
+  orderId      String?
+  orderNumber  String?
+  status       String    @default("PENDING") // PENDING, OPENED
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+  openedAt     DateTime?
+
+  @@index([userId, status])
+  @@index([status])
+  @@index([createdAt])
+}
+
 
 
 

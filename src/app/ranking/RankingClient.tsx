@@ -508,9 +508,9 @@ export function RankingClient({
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-[#5D4037] tracking-tight">
             {step === 'ranks'
-              ? 'เส้นทางแรงค์ตัวแทน'
+              ? 'เส้นทางของมาสเตอร์เชฟเหมียว'
               : step === 'leaderboard'
-                ? 'จัดอันดับตัวแทน Top 10%'
+                ? 'อันดับ Top 10%'
                 : 'ชั้นสะสมเหรียญตรา'}
           </h1>
           <p className="text-xs text-[#8D6E63] font-medium flex items-center gap-1.5">
@@ -762,10 +762,10 @@ export function RankingClient({
                 setStep('leaderboard');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="px-8 py-3 rounded-full bg-[#FFB4A2] hover:bg-[#FFA590] text-[#4E342E] font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
+              className="px-6 py-2.5 rounded-full bg-[#FFF0EB] hover:bg-[#FFE5DC] border border-[#EDC2B4] text-[#8A5040] font-bold text-sm inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <span>Next — ดูจัดอันดับ Top 10%</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>ดูอันดับ Top 10%</span>
+              <ArrowRight className="w-4 h-4 text-[#B6715C]" />
             </button>
           </div>
         </div>
@@ -973,7 +973,7 @@ export function RankingClient({
 
             <BadgeShelf
               badges={myBadges}
-              title="ชั้นวางเหรียญตรา 3 ชั้น"
+              title="ชั้นวางเหรียญตรา"
               subtitle="แตะที่เหรียญแต่ละอันเพื่อดูรายละเอียดและวันที่ได้รับ"
               slotsPerShelf={4}
               minShelves={3}

@@ -78,9 +78,11 @@ import {
   Eye,
   EyeOff,
   Award,
+  Gift,
 } from 'lucide-react';
 import { isYouTubeUrl, extractYouTubeVideoId } from '@/lib/youtube';
 import { BadgesTab } from './BadgesTab';
+import { GiftsTab } from './GiftsTab';
 
 interface AdminClientProps {
   initialStats: any;
@@ -112,7 +114,7 @@ export function AdminClient({
   initialMusicTracks = [],
 }: AdminClientProps) {
   const [activeTab, setActiveTab] = useState<
-    'DASHBOARD' | 'ORDERS' | 'STOCKS' | 'PRODUCTS' | 'USERS' | 'SLIPS' | 'BANK_ACCOUNTS' | 'MUSIC' | 'BADGES' | 'SETTINGS' | 'LOGS'
+    'DASHBOARD' | 'ORDERS' | 'STOCKS' | 'PRODUCTS' | 'USERS' | 'SLIPS' | 'BANK_ACCOUNTS' | 'MUSIC' | 'BADGES' | 'GIFTS' | 'SETTINGS' | 'LOGS'
   >('DASHBOARD');
 
   const [stats, setStats] = useState(initialStats);
@@ -150,6 +152,7 @@ export function AdminClient({
   const [stockSearchQuery, setStockSearchQuery] = useState('');
   const [stockStatusFilter, setStockStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SERVICING' | 'FULL'>('ALL');
   const [orderSearchQuery, setOrderSearchQuery] = useState('');
+  const [userSearchQuery, setUserSearchQuery] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED'>('ALL');
   const [visibleStocksCount, setVisibleStocksCount] = useState(10);
   const [visibleOrdersCount, setVisibleOrdersCount] = useState(10);
@@ -463,6 +466,7 @@ export function AdminClient({
     { id: 'BANK_ACCOUNTS', label: 'บัญชีธนาคาร', icon: Building },
     { id: 'MUSIC', label: 'เพลงคาเฟ่', icon: Music },
     { id: 'BADGES', label: 'เหรียญ & เควส', icon: Award },
+    { id: 'GIFTS', label: 'กล่องของขวัญ', icon: Gift },
     { id: 'SETTINGS', label: 'ตั้งค่าร้านค้า', icon: Settings },
     { id: 'LOGS', label: 'ประวัติ Audit Logs', icon: History },
   ];
@@ -1224,9 +1228,22 @@ export function AdminClient({
     );
   });
 
+  const filteredUsers = users.filter((u) => {
+    if (!userSearchQuery.trim()) return true;
+    const q = userSearchQuery.trim().toLowerCase();
+    return (
+      u.username?.toLowerCase().includes(q) ||
+      u.profileName?.toLowerCase().includes(q) ||
+      u.salesChannel?.toLowerCase().includes(q) ||
+      u.role?.toLowerCase().includes(q)
+    );
+  });
+
   const displayedStocks = filteredStocks.slice(0, visibleStocksCount);
   const displayedOrders = filteredOrders.slice(0, visibleOrdersCount);
-  const displayedUsers = users.slice(0, visibleUsersCount);
+  const displayedUsers = userSearchQuery.trim()
+    ? filteredUsers
+    : filteredUsers.slice(0, visibleUsersCount);
   const displayedTopups = topups.slice(0, visibleTopupsCount);
   const displayedLogs = auditLogs.slice(0, visibleLogsCount);
 
@@ -2309,12 +2326,39 @@ export function AdminClient({
       {/* TAB 4: USERS & CREDIT ADJUSTMENT */}
       {activeTab === 'USERS' && (
         <div className="space-y-6">
-          <div>
-            <h2 className="text-lg font-black text-[#5D4037]">จัดการสมาชิกและเครดิต</h2>
-            <p className="text-xs text-[#8D6E63]">
-              ปรับเพิ่ม/หักเครดิตตัวแทน พร้อมระบบบันทึกเหตุผลใน Audit Log
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black text-[#5D4037]">จัดการสมาชิกและเครดิต</h2>
+              <p className="text-xs text-[#8D6E63]">
+                ปรับเพิ่ม/หักเครดิตตัวแทน พร้อมระบบบันทึกเหตุผลใน Audit Log
+              </p>
+            </div>
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 text-[#A1887F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={userSearchQuery}
+                onChange={(e) => setUserSearchQuery(e.target.value)}
+                placeholder="ค้นหาชื่อเล่น, @username หรือช่องทางขาย..."
+                className="w-full pl-9 pr-9 py-2.5 rounded-full text-xs bg-white border border-[#E8DCCF] text-[#5D4037] placeholder:text-[#BCAAA4] focus:outline-none focus:border-[#FFB4A2]"
+              />
+              {userSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setUserSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#A1887F] hover:text-[#5D4037] cursor-pointer"
+                  aria-label="ล้างคำค้นหา"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
+          {userSearchQuery.trim() && (
+            <p className="text-[11px] font-bold text-[#8D6E63]">
+              พบสมาชิกที่ตรงกัน {filteredUsers.length} คน จากทั้งหมด {users.length} คน
+            </p>
+          )}
 
           <div className="miki-card p-6 bg-white border border-[#E8DCCF] overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -2384,7 +2428,7 @@ export function AdminClient({
             </table>
 
             {/* Pagination See More Button */}
-            {users.length > displayedUsers.length && (
+            {!userSearchQuery.trim() && filteredUsers.length > displayedUsers.length && (
               <div className="text-center pt-4 border-t border-[#F5EBE1]">
                 <button
                   type="button"
@@ -2393,7 +2437,7 @@ export function AdminClient({
                 >
                   <span>ดูสมาชิกเพิ่มเติม (+10 ท่าน)</span>
                   <span className="text-[10px] text-[#8D6E63] font-normal">
-                    (แสดง {displayedUsers.length} จาก {users.length} สมาชิก)
+                    (แสดง {displayedUsers.length} จาก {filteredUsers.length} สมาชิก)
                   </span>
                 </button>
               </div>
@@ -3044,6 +3088,8 @@ export function AdminClient({
 
       {/* TAB 7: AUDIT LOGS */}
       {activeTab === 'BADGES' && <BadgesTab />}
+
+      {activeTab === 'GIFTS' && <GiftsTab />}
 
       {activeTab === 'LOGS' && (
         <div className="miki-card p-6 bg-white border border-[#E8DCCF] space-y-4">
