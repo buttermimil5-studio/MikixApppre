@@ -1468,6 +1468,8 @@ export async function updateStoreSettingsAction(data: Partial<{
   bankQrUrl: string;
   slip2goApiKey: string;
   slip2goSecretKey: string;
+  referralInviteMessage: string;
+  referralQrUrl: string;
 }>) {
   const admin = await requireAdmin();
 

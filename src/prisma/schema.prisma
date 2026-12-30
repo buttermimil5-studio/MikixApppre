@@ -204,9 +204,11 @@ model StoreSetting {
   greetingEnabled    Boolean  @default(false)
   greetingDate       String?  @default("2027-01-01")
   greetingTitle      String   @default("สวัสดีปีใหม่ 2570")
-  greetingMessage    String   @default("ขอบคุณที่อยู่ด้วยกันตลอดปีที่ผ่านมานะคะ ขอให้ปีใหม่นี้เต็มไปด้วยความสุขและขายดีทุกวันเลย")
-  greetingButtonText String   @default("รับพรและเปิดของขวัญ")
-  updatedAt          DateTime @updatedAt
+  greetingMessage       String   @default("ขอบคุณที่อยู่ด้วยกันตลอดปีที่ผ่านมานะคะ ขอให้ปีใหม่นี้เต็มไปด้วยความสุขและขายดีทุกวันเลย")
+  greetingButtonText    String   @default("รับพรและเปิดของขวัญ")
+  referralInviteMessage String   @default("มาร่วมเป็นตัวแทนกับร้าน Miki App Store กันนะคะ ใช้รหัสเชิญ {CODE} ตอนสมัคร รับ +5 เครดิตเมื่อสั่งซื้อครั้งแรก")
+  referralQrUrl         String?
+  updatedAt             DateTime @updatedAt
 }
 
 model AuditLog {

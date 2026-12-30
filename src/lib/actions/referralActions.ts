@@ -67,6 +67,8 @@ export interface ReferralPageDataDTO {
   myReferralCode: string;
   myReferralCount: number;
   myConvertedCount: number;
+  inviteMessageTemplate: string;
+  inviteQrUrl: string | null;
   milestoneStep: number;
   milestoneRewardCredit: number;
   newUserBonusCredit: number;
@@ -122,7 +124,7 @@ export async function getReferralPageDataAction(): Promise<ReferralPageDataDTO |
 
   if (!userRecord) return null;
 
-  const [myReferralCode, myOrderCount, myFriends, groupedAll, groupedConverted] = await Promise.all([
+  const [myReferralCode, myOrderCount, myFriends, groupedAll, groupedConverted, storeSetting] = await Promise.all([
     ensureUserReferralCode(userRecord.id, userRecord.referralCode),
     prisma.order.count({ where: { userId: userRecord.id } }),
     prisma.user.findMany({
@@ -153,6 +155,13 @@ export async function getReferralPageDataAction(): Promise<ReferralPageDataDTO |
         referralRewardGranted: true,
       },
       _count: { id: true },
+    }),
+    prisma.storeSetting.findUnique({
+      where: { id: 'default' },
+      select: {
+        referralInviteMessage: true,
+        referralQrUrl: true,
+      },
     }),
   ]);
 
@@ -220,23 +229,20 @@ export async function getReferralPageDataAction(): Promise<ReferralPageDataDTO |
   const progressToNextMilestone =
     claimableMilestones > 0 ? 100 : Math.min(100, Math.round((currentBucket / MILESTONE_STEP) * 100));
 
-  let canApplyCode = true;
-  let cannotApplyReason: string | null = null;
-  if (isAdmin) {
-    canApplyCode = false;
-    cannotApplyReason = 'บัญชีผู้ดูแลระบบไม่สามารถกรอกรหัสเชิญเพื่อนได้';
-  } else if (userRecord.referredById) {
-    canApplyCode = false;
-    cannotApplyReason = 'บัญชีนี้ใช้รหัสเชิญเพื่อนไปแล้ว (ใช้ได้ 1 ครั้งต่อบัญชี)';
-  } else if (myOrderCount > 0) {
-    canApplyCode = false;
-    cannotApplyReason = 'สิทธิ์นี้จำกัดเฉพาะสมาชิกใหม่ที่ยังไม่เคยสั่งซื้อสินค้าเท่านั้น';
-  }
+  // Referral codes can only be entered during new-account registration on /register
+  const canApplyCode = false;
+  const cannotApplyReason = userRecord.referredById
+    ? 'บัญชีนี้ใช้รหัสเชิญเพื่อนไปแล้ว (ใช้ได้ 1 ครั้งต่อบัญชี)'
+    : 'รหัสเชิญเพื่อนสามารถกรอกได้เฉพาะตอนสมัครสมาชิกใหม่เท่านั้น';
 
   return {
     myReferralCode,
     myReferralCount,
     myConvertedCount,
+    inviteMessageTemplate:
+      storeSetting?.referralInviteMessage ||
+      'มาร่วมเป็นตัวแทนกับร้าน Miki App Store กันนะคะ ใช้รหัสเชิญ {CODE} ตอนสมัคร รับ +5 เครดิตเมื่อสั่งซื้อครั้งแรก',
+    inviteQrUrl: storeSetting?.referralQrUrl?.trim() || null,
     milestoneStep: MILESTONE_STEP,
     milestoneRewardCredit: MILESTONE_REWARD_CREDIT,
     newUserBonusCredit: NEW_USER_BONUS_CREDIT,
@@ -279,94 +285,11 @@ export async function applyReferralCodeAction(rawCode: string): Promise<{
   error?: string;
   referrerName?: string;
 }> {
-  const sessionUser = await getCurrentUser();
-  if (!sessionUser) {
-    return { success: false, error: 'กรุณาเข้าสู่ระบบก่อนกรอกรหัสเชิญเพื่อน' };
-  }
-
-  if (sessionUser.role === 'ADMIN') {
-    return { success: false, error: 'บัญชีผู้ดูแลระบบไม่สามารถกรอกรหัสเชิญเพื่อนได้' };
-  }
-
-  const code = (rawCode || '').trim().toUpperCase();
-  if (!code || code.length < 4) {
-    return { success: false, error: 'กรุณากรอกรหัสเชิญเพื่อนให้ถูกต้อง' };
-  }
-
-  try {
-    const [me, orderCount, referrer] = await Promise.all([
-      prisma.user.findUnique({
-        where: { id: sessionUser.id },
-        select: { id: true, username: true, referredById: true },
-      }),
-      prisma.order.count({ where: { userId: sessionUser.id } }),
-      prisma.user.findUnique({
-        where: { referralCode: code },
-        select: { id: true, username: true, profileName: true, referredById: true },
-      }),
-    ]);
-
-    if (!me) {
-      return { success: false, error: 'ไม่พบข้อมูลบัญชีผู้ใช้' };
-    }
-
-    if (me.referredById) {
-      return { success: false, error: 'คุณเคยใช้รหัสเชิญเพื่อนไปแล้ว (ใช้ได้ 1 ครั้งต่อบัญชี)' };
-    }
-
-    if (orderCount > 0) {
-      return {
-        success: false,
-        error: 'สิทธิ์นี้สำหรับสมาชิกใหม่ที่ยังไม่เคยสั่งซื้อสินค้าเท่านั้น',
-      };
-    }
-
-    if (!referrer) {
-      return { success: false, error: 'ไม่พบรหัสเชิญเพื่อนนี้ กรุณาตรวจสอบอีกครั้ง' };
-    }
-
-    if (referrer.id === me.id) {
-      return { success: false, error: 'ไม่สามารถใช้รหัสเชิญของตัวเองได้' };
-    }
-
-    if (referrer.referredById === me.id) {
-      return { success: false, error: 'ไม่สามารถใช้รหัสเชิญไขว้กันได้' };
-    }
-
-    const updated = await prisma.$transaction(async (tx) => {
-      const res = await tx.user.updateMany({
-        where: { id: me.id, referredById: null },
-        data: {
-          referredById: referrer.id,
-          referralCodeUsedAt: new Date(),
-        },
-      });
-      if (res.count === 0) return false;
-
-      await tx.auditLog.create({
-        data: {
-          userId: me.id,
-          action: 'REFERRAL_CODE_APPLY',
-          details: `@${me.username} กรอกรหัสเชิญเพื่อน ${code} ของ @${referrer.username}`,
-        },
-      });
-      return true;
-    });
-
-    if (!updated) {
-      return { success: false, error: 'คุณเคยใช้รหัสเชิญเพื่อนไปแล้ว' };
-    }
-
-    invalidateUserCache(me.id);
-    revalidatePath('/referral');
-    return {
-      success: true,
-      referrerName: referrer.profileName || maskUsername(referrer.username),
-    };
-  } catch (err) {
-    console.error('applyReferralCodeAction error:', err);
-    return { success: false, error: 'เกิดข้อผิดพลาดในการบันทึกรหัสเชิญเพื่อน' };
-  }
+  void rawCode;
+  return {
+    success: false,
+    error: 'รหัสเชิญเพื่อนสามารถกรอกได้เฉพาะตอนสมัครสมาชิกใหม่ที่หน้า /register เท่านั้น',
+  };
 }
 
 export async function claimReferralMilestoneAction(): Promise<{

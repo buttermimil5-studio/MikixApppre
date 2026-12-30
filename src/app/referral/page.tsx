@@ -18,10 +18,11 @@ export default async function ReferralPage({
   ]);
 
   if (!user) {
-    const codeSuffix = resolvedSearch?.code
-      ? `?code=${encodeURIComponent(resolvedSearch.code)}`
-      : '';
-    redirect(`/login?redirect=${encodeURIComponent(`/referral${codeSuffix}`)}`);
+    // New friends following an invite link go directly to /register with the code pre-filled
+    if (resolvedSearch?.code) {
+      redirect(`/register?code=${encodeURIComponent(resolvedSearch.code)}`);
+    }
+    redirect('/login?redirect=/referral');
   }
 
   const data = await getReferralPageDataAction();
@@ -29,27 +30,15 @@ export default async function ReferralPage({
     redirect('/login?redirect=/referral');
   }
 
-  const initialTab: 'enter' | 'mycode' | 'leaderboard' =
-    resolvedSearch?.tab === 'leaderboard'
-      ? 'leaderboard'
-      : resolvedSearch?.tab === 'mycode'
-        ? 'mycode'
-        : resolvedSearch?.code
-          ? 'enter'
-          : data.canApplyCode
-            ? 'enter'
-            : 'mycode';
+  const initialTab: 'mycode' | 'leaderboard' =
+    resolvedSearch?.tab === 'leaderboard' ? 'leaderboard' : 'mycode';
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] flex flex-col">
       <Navbar initialUser={user} storeSetting={storeSetting} />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <ReferralClient
-          initialData={data}
-          initialTab={initialTab}
-          initialCode={resolvedSearch?.code || ''}
-        />
+        <ReferralClient initialData={data} initialTab={initialTab} />
       </main>
     </div>
   );

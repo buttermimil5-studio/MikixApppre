@@ -466,6 +466,10 @@ export function AdminClient({
     bankQrUrl: settings?.bankQrUrl || '',
     slip2goApiKey: settings?.slip2goApiKey || '',
     slip2goSecretKey: settings?.slip2goSecretKey || '',
+    referralInviteMessage:
+      settings?.referralInviteMessage ||
+      'มาร่วมเป็นตัวแทนกับร้าน Miki App Store กันนะคะ ใช้รหัสเชิญ {CODE} ตอนสมัคร รับ +5 เครดิตเมื่อสั่งซื้อครั้งแรก',
+    referralQrUrl: settings?.referralQrUrl || '',
   });
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
@@ -3404,6 +3408,74 @@ export function AdminClient({
               >
                 ไปยังแท็บบัญชีธนาคาร →
               </button>
+            </div>
+
+            {/* Referral Invite Message & QR Code Settings */}
+            <div className="md:col-span-2 p-5 rounded-2xl bg-[#FFFDF9] border border-[#E8DCCF] space-y-4">
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-bold text-[#5D4037]">
+                  ตั้งค่าข้อความเชิญเพื่อน &amp; คิวอาร์โค้ด (หน้า /referral)
+                </h3>
+                <p className="text-[11px] text-[#8D6E63]">
+                  ใช้คำว่า <code className="px-1.5 py-0.5 rounded bg-[#FAF4EC] font-mono text-[#9A5B47]">{'{CODE}'}</code> ในข้อความ ระบบจะแทนที่ด้วยรหัสเชิญส่วนตัวของตัวแทนแต่ละคนให้อัตโนมัติ
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#5D4037]">
+                  ข้อความเชิญเพื่อน
+                </label>
+                <textarea
+                  rows={3}
+                  value={settingsForm.referralInviteMessage}
+                  onChange={(e) =>
+                    setSettingsForm({
+                      ...settingsForm,
+                      referralInviteMessage: e.target.value,
+                    })
+                  }
+                  placeholder="มาร่วมเป็นตัวแทนกับร้าน Miki App Store กันนะคะ ใช้รหัสเชิญ {CODE} ตอนสมัคร..."
+                  className="w-full miki-input text-xs leading-relaxed"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="text-xs font-bold text-[#5D4037]">
+                    ลิงก์รูปภาพคิวอาร์โค้ดสำหรับเชิญเพื่อน (URL)
+                  </label>
+                  <input
+                    type="text"
+                    value={settingsForm.referralQrUrl}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        referralQrUrl: e.target.value,
+                      })
+                    }
+                    placeholder="เช่น https://... หรือ /qr-invite.png"
+                    className="w-full miki-input text-xs"
+                  />
+                  <p className="text-[10px] text-[#9A8479]">
+                    ตัวแทนจะเห็นรูปคิวอาร์นี้พร้อมปุ่มบันทึกรูปลงเครื่องได้จริงทั้งบนมือถือและคอมพิวเตอร์
+                  </p>
+                </div>
+
+                {settingsForm.referralQrUrl?.trim() && (
+                  <div className="p-2.5 rounded-2xl bg-white border border-[#E8DCCF] flex flex-col items-center gap-1.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={settingsForm.referralQrUrl.trim()}
+                      alt="ตัวอย่างคิวอาร์เชิญเพื่อน"
+                      data-allow-save="true"
+                      className="w-24 h-24 object-contain rounded-lg"
+                    />
+                    <span className="text-[10px] font-medium text-[#9A8479]">
+                      ตัวอย่างคิวอาร์
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Embedded Slip2Go System Status */}

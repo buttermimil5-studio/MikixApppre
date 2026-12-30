@@ -4,20 +4,19 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  applyReferralCodeAction,
   claimReferralMilestoneAction,
   getReferralPageDataAction,
   type ReferralPageDataDTO,
 } from '@/lib/actions/referralActions';
 import { playGiftOpenSound } from '@/lib/soundEffects';
 import { CafeConfettiBurst } from '@/components/GiftBoxModal';
-import { WheatStalkIcon } from '@/components/BakeryLineIcons';
 import {
   Copy,
   Check,
   Gift,
   Users,
-  Link2,
+  MessageSquare,
+  Download,
   AlertCircle,
   CheckCircle2,
   ArrowRight,
@@ -26,8 +25,7 @@ import {
 
 interface ReferralClientProps {
   initialData: ReferralPageDataDTO;
-  initialTab: 'enter' | 'mycode' | 'leaderboard';
-  initialCode?: string;
+  initialTab: 'mycode' | 'leaderboard';
 }
 
 function formatThaiDate(iso: string): string {
@@ -78,22 +76,13 @@ function SoftAvatar({
 export function ReferralClient({
   initialData,
   initialTab,
-  initialCode = '',
 }: ReferralClientProps) {
   const router = useRouter();
   const [data, setData] = useState<ReferralPageDataDTO>(initialData);
-  const [tab, setTab] = useState<'enter' | 'mycode' | 'leaderboard'>(initialTab);
+  const [tab, setTab] = useState<'mycode' | 'leaderboard'>(initialTab);
 
-  // New user apply code state
-  const [codeInput, setCodeInput] = useState(initialCode.toUpperCase());
-  const [applying, setApplying] = useState(false);
-  const [applyNotice, setApplyNotice] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
-
-  // Existing agent copy / milestone claim state
-  const [copiedField, setCopiedField] = useState<'code' | 'link' | null>(null);
+  const [copiedField, setCopiedField] = useState<'code' | 'message' | null>(null);
+  const [downloadingQr, setDownloadingQr] = useState(false);
   const [claimingMilestone, setClaimingMilestone] = useState(false);
   const [milestoneNotice, setMilestoneNotice] = useState<{
     type: 'success' | 'error';
@@ -106,30 +95,16 @@ export function ReferralClient({
     if (fresh) setData(fresh);
   };
 
-  const handleApplyCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setApplying(true);
-    setApplyNotice(null);
-
-    const res = await applyReferralCodeAction(codeInput);
-    setApplying(false);
-
-    if (res.success) {
-      setApplyNotice({
-        type: 'success',
-        text: `บันทึกรหัสเชิญของ "${res.referrerName}" เรียบร้อยแล้ว เมื่อสั่งซื้อสินค้าครั้งแรกสำเร็จ ระบบจะมอบ +${data.newUserBonusCredit} เครดิตให้อัตโนมัติค่ะ`,
-      });
-      await refreshData();
-      router.refresh();
-    } else {
-      setApplyNotice({
-        type: 'error',
-        text: res.error || 'ไม่สามารถบันทึกรหัสเชิญได้',
-      });
+  const formattedInviteMessage = (() => {
+    const raw = (data.inviteMessageTemplate || '').trim();
+    if (!raw) return `รหัสเชิญเพื่อนของฉัน: ${data.myReferralCode}`;
+    if (raw.includes('{CODE}')) {
+      return raw.replaceAll('{CODE}', data.myReferralCode);
     }
-  };
+    return `${raw}\nรหัสเชิญเพื่อน: ${data.myReferralCode}`;
+  })();
 
-  const handleCopy = (value: string, field: 'code' | 'link') => {
+  const handleCopy = (value: string, field: 'code' | 'message') => {
     navigator.clipboard.writeText(value);
     setCopiedField(field);
     setTimeout(() => {
@@ -137,11 +112,41 @@ export function ReferralClient({
     }, 1800);
   };
 
-  const handleCopyInviteLink = () => {
-    const origin =
-      typeof window !== 'undefined' ? window.location.origin : '';
-    const link = `${origin}/referral?code=${encodeURIComponent(data.myReferralCode)}`;
-    handleCopy(link, 'link');
+  const handleCopyInviteMessage = () => {
+    handleCopy(formattedInviteMessage, 'message');
+  };
+
+  const handleDownloadQr = async () => {
+    if (!data.inviteQrUrl || downloadingQr) return;
+    setDownloadingQr(true);
+    try {
+      const res = await fetch('/api/referral-qr', { cache: 'no-store' });
+      if (!res.ok) throw new Error('download_failed');
+      const blob = await res.blob();
+      const contentType = res.headers.get('content-type') || '';
+      const ext = contentType.includes('jpeg') || contentType.includes('jpg')
+        ? 'jpg'
+        : contentType.includes('webp')
+          ? 'webp'
+          : 'png';
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = `miki-invite-qr.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    } catch {
+      const fallbackLink = document.createElement('a');
+      fallbackLink.href = '/api/referral-qr';
+      fallbackLink.download = 'miki-invite-qr.png';
+      document.body.appendChild(fallbackLink);
+      fallbackLink.click();
+      fallbackLink.remove();
+    } finally {
+      setDownloadingQr(false);
+    }
   };
 
   const handleClaimMilestone = async () => {
@@ -183,35 +188,20 @@ export function ReferralClient({
             <span>กิจกรรมแนะนำตัวแทนใหม่</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-[#5D4037] tracking-tight">
-            {tab === 'enter'
-              ? 'กรอกรหัสเชิญเพื่อน'
-              : tab === 'mycode'
-                ? 'รหัสเชิญของฉัน'
-                : 'อันดับผู้แนะนำสมาชิก'}
+            {tab === 'mycode' ? 'รหัสเชิญของฉัน' : 'อันดับผู้แนะนำสมาชิก'}
           </h1>
           <p className="text-xs text-[#8D6E63] font-medium">
-            ตัวแทนใหม่รับ +{data.newUserBonusCredit} เครดิตเมื่อสั่งซื้อครั้งแรก • ผู้แนะนำรับ{' '}
+            ตัวแทนใหม่กรอกรหัสตอนสมัครรับ +{data.newUserBonusCredit} เครดิตเมื่อสั่งซื้อครั้งแรก • ผู้แนะนำรับ{' '}
             {data.milestoneRewardCredit} บาททุก ๆ {data.milestoneStep} คน
           </p>
         </div>
 
-        {/* Minimal Matte 3-Tab Switch */}
+        {/* Minimal Matte 2-Tab Switch */}
         <div className="inline-flex items-center p-1 rounded-full bg-[#F5EDE4] border border-[#E8DCCF] self-start sm:self-auto overflow-x-auto max-w-full">
           <button
             type="button"
-            onClick={() => setTab('enter')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              tab === 'enter'
-                ? 'bg-white text-[#5D4037] border border-[#E8DCCF]'
-                : 'text-[#8D6E63] hover:text-[#5D4037] border border-transparent'
-            }`}
-          >
-            กรอกรหัสเชิญ
-          </button>
-          <button
-            type="button"
             onClick={() => setTab('mycode')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
+            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
               tab === 'mycode'
                 ? 'bg-white text-[#5D4037] border border-[#E8DCCF]'
                 : 'text-[#8D6E63] hover:text-[#5D4037] border border-transparent'
@@ -227,7 +217,7 @@ export function ReferralClient({
           <button
             type="button"
             onClick={() => setTab('leaderboard')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
               tab === 'leaderboard'
                 ? 'bg-white text-[#5D4037] border border-[#E8DCCF]'
                 : 'text-[#8D6E63] hover:text-[#5D4037] border border-transparent'
@@ -239,168 +229,40 @@ export function ReferralClient({
       </div>
 
       {/* ================================================================ */}
-      {/* TAB 1: ENTER REFERRAL CODE (NEW USER)                            */}
-      {/* ================================================================ */}
-      {tab === 'enter' && (
-        <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-8 space-y-6 relative overflow-hidden">
-          <div className="absolute -right-6 -top-4 opacity-[0.1] pointer-events-none">
-            <WheatStalkIcon className="w-28 h-28" />
-          </div>
-
-          <div className="relative space-y-2 pb-4 border-b border-[#F2E9DF]">
-            <div className="w-12 h-12 rounded-full bg-[#FFF3ED] border border-[#F3CBC0] flex items-center justify-center">
-              <Gift className="w-5 h-5 text-[#B6715C]" />
-            </div>
-            <h2 className="text-lg font-black text-[#5D4037]">
-              รับเครดิตต้อนรับ +{data.newUserBonusCredit} เครดิตอัตโนมัติ
-            </h2>
-            <p className="text-xs sm:text-sm text-[#8D6E63] leading-relaxed max-w-xl">
-              สำหรับตัวแทนใหม่ที่เพิ่งสมัครสมาชิก นำรหัสเชิญจากตัวแทนเดิมมากรอกที่นี่ (1 บัญชีใช้ได้ 1 ครั้ง)
-              เมื่อสั่งซื้อสินค้าครั้งแรกสำเร็จ ระบบจะเติม +{data.newUserBonusCredit} เครดิตเข้ากระเป๋าให้อัตโนมัติทันที
-            </p>
-          </div>
-
-          {applyNotice && (
-            <div
-              className={`flex items-start gap-2 px-4 py-3 rounded-2xl text-xs font-bold border ${
-                applyNotice.type === 'success'
-                  ? 'bg-[#EEF5F0] text-[#4B6B58] border-[#CFE0D4]'
-                  : 'bg-[#FFF0EB] text-[#A44D3D] border-[#F3CBC0]'
-              }`}
-            >
-              {applyNotice.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              ) : (
-                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              )}
-              <span>{applyNotice.text}</span>
-            </div>
-          )}
-
-          {data.myReferredBy ? (
-            <div className="rounded-2xl bg-[#FFFDF8] border border-[#E8DCCF] p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="space-y-0.5">
-                  <p className="text-[11px] font-bold text-[#9A8479]">คุณใช้รหัสเชิญแล้ว</p>
-                  <p className="text-sm sm:text-base font-black text-[#5D4037]">
-                    ผู้แนะนำ: {data.myReferredBy.profileName}{' '}
-                    <span className="text-xs font-mono font-medium text-[#8D6E63]">
-                      (@{data.myReferredBy.displayUsername})
-                    </span>
-                  </p>
-                  <p className="text-[11px] text-[#9A8479]">
-                    บันทึกเมื่อ {formatThaiDate(data.myReferredBy.usedAt)}
-                  </p>
-                </div>
-
-                {data.myReferredBy.rewardGranted ? (
-                  <span className="px-3.5 py-1.5 rounded-full bg-[#E5EFE8] border border-[#CFE0D4] text-[#4B6B58] text-xs font-bold inline-flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" />
-                    <span>ได้รับ +{data.newUserBonusCredit} เครดิตแล้ว</span>
-                  </span>
-                ) : (
-                  <span className="px-3.5 py-1.5 rounded-full bg-[#FAF2E1] border border-[#E4CDA2] text-[#8F6E3D] text-xs font-bold">
-                    รอสั่งซื้อครั้งแรกเพื่อรับ +{data.newUserBonusCredit} เครดิต
-                  </span>
-                )}
-              </div>
-
-              {!data.myReferredBy.rewardGranted && (
-                <div className="pt-3 border-t border-[#F2E9DF] flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-[#7D6659]">
-                    เพียงสั่งซื้อสินค้าใดก็ได้ในร้านครั้งแรก เครดิตจะเข้ากระเป๋าอัตโนมัติเลยค่ะ
-                  </p>
-                  <Link
-                    href="/"
-                    className="px-5 py-2 rounded-full bg-[#FFF0EB] hover:bg-[#FFE4DA] border border-[#EDC2B4] text-[#8A5040] text-xs font-bold inline-flex items-center gap-1.5"
-                  >
-                    <span>ไปเลือกซื้อสินค้า</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              )}
-            </div>
-          ) : data.canApplyCode ? (
-            <form onSubmit={handleApplyCode} className="space-y-4 max-w-md">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-[#5D4037]">
-                  รหัสเชิญเพื่อน (Referral Code)
-                </label>
-                <input
-                  type="text"
-                  value={codeInput}
-                  onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                  placeholder="เช่น MIKI-AB12CD"
-                  className="w-full miki-input text-sm font-mono font-bold tracking-wider uppercase"
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={applying || !codeInput.trim()}
-                className="px-7 py-2.5 rounded-full bg-[#FFF0EB] hover:bg-[#FFE4DA] border border-[#EDC2B4] text-[#8A5040] text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-              >
-                <Gift className="w-4 h-4 text-[#B6715C]" />
-                <span>{applying ? 'กำลังตรวจสอบ...' : 'ยืนยันรหัสเชิญเพื่อน'}</span>
-              </button>
-            </form>
-          ) : (
-            <div className="rounded-2xl bg-[#FAF4EC] border border-[#E8DCCF] p-5 space-y-2">
-              <p className="text-xs sm:text-sm font-bold text-[#5D4037]">
-                {data.cannotApplyReason}
-              </p>
-              <p className="text-xs text-[#8D6E63]">
-                คุณสามารถนำรหัสเชิญส่วนตัวของคุณไปแจกให้ตัวแทนใหม่ เพื่อสะสมยอดและรับรางวัลได้ในแท็บ &quot;รหัสของฉัน&quot; ค่ะ
-              </p>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setTab('mycode')}
-                  className="px-5 py-2 rounded-full bg-white hover:bg-[#FFFDF8] border border-[#E8DCCF] text-[#5D4037] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>ดูรหัสเชิญของฉัน</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Simple 3-step guide */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-            <div className="rounded-2xl bg-[#FFFDF8] border border-[#EFE6DC] p-4 space-y-1">
-              <span className="text-[10px] font-bold text-[#C98A7A]">ขั้นตอนที่ 1</span>
-              <p className="text-xs font-bold text-[#5D4037]">กรอกรหัสเชิญเพื่อน</p>
-              <p className="text-[11px] text-[#8D6E63]">
-                ใช้รหัสจากตัวแทนเดิมได้ 1 ครั้ง ก่อนสั่งซื้อครั้งแรก
-              </p>
-            </div>
-            <div className="rounded-2xl bg-[#FFFDF8] border border-[#EFE6DC] p-4 space-y-1">
-              <span className="text-[10px] font-bold text-[#C98A7A]">ขั้นตอนที่ 2</span>
-              <p className="text-xs font-bold text-[#5D4037]">สั่งซื้อสินค้าครั้งแรก</p>
-              <p className="text-[11px] text-[#8D6E63]">
-                เลือกซื้อแอพพรีเมียมรายการใดก็ได้ในร้านตามปกติ
-              </p>
-            </div>
-            <div className="rounded-2xl bg-[#FFFDF8] border border-[#EFE6DC] p-4 space-y-1">
-              <span className="text-[10px] font-bold text-[#C98A7A]">ขั้นตอนที่ 3</span>
-              <p className="text-xs font-bold text-[#5D4037]">
-                รับ +{data.newUserBonusCredit} เครดิตอัตโนมัติ
-              </p>
-              <p className="text-[11px] text-[#8D6E63]">
-                เครดิตเข้ากระเป๋าทันทีหลังคำสั่งซื้อแรกสำเร็จ
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ================================================================ */}
-      {/* TAB 2: MY REFERRAL CODE & MILESTONE REWARDS (EXISTING AGENT)     */}
+      {/* TAB 1: MY REFERRAL CODE & MILESTONE REWARDS                      */}
       {/* ================================================================ */}
       {tab === 'mycode' && (
         <div className="space-y-5 relative">
           <CafeConfettiBurst burstKey={burstKey} />
+
+          {/* Status for users who entered a code during signup */}
+          {data.myReferredBy && (
+            <div className="rounded-2xl bg-[#FFFDF8] border border-[#E8DCCF] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-bold text-[#9A8479]">รหัสเชิญที่คุณใช้ตอนสมัครสมาชิก</p>
+                <p className="text-xs sm:text-sm font-bold text-[#5D4037]">
+                  ผู้แนะนำ: {data.myReferredBy.profileName}{' '}
+                  <span className="font-mono font-medium text-[#8D6E63]">
+                    (@{data.myReferredBy.displayUsername})
+                  </span>
+                </p>
+              </div>
+              {data.myReferredBy.rewardGranted ? (
+                <span className="px-3 py-1 rounded-full bg-[#E5EFE8] border border-[#CFE0D4] text-[#4B6B58] text-[11px] font-bold inline-flex items-center gap-1">
+                  <Check className="w-3 h-3" />
+                  <span>ได้รับ +{data.newUserBonusCredit} เครดิตแล้ว</span>
+                </span>
+              ) : (
+                <Link
+                  href="/"
+                  className="px-3.5 py-1.5 rounded-full bg-[#FFF0EB] border border-[#EDC2B4] text-[#8A5040] text-[11px] font-bold inline-flex items-center gap-1"
+                >
+                  <span>สั่งซื้อครั้งแรกเพื่อรับ +{data.newUserBonusCredit} เครดิต</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
+              )}
+            </div>
+          )}
 
           {/* Personal Code Card */}
           <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-8 space-y-6">
@@ -411,7 +273,7 @@ export function ReferralClient({
                   {data.myReferralCode}
                 </p>
                 <p className="text-xs text-[#8D6E63]">
-                  ส่งรหัสหรือลิงก์นี้ให้ตัวแทนใหม่กรอก เพื่อนับยอดแนะนำสะสมอัตโนมัติ
+                  ส่งรหัสหรือข้อความเชิญเพื่อนนี้ให้ตัวแทนใหม่กรอกตอนสมัครสมาชิกเท่านั้น (บัญชีที่มีอยู่แล้วกรอกย้อนหลังไม่ได้)
                 </p>
               </div>
 
@@ -435,22 +297,85 @@ export function ReferralClient({
                 </button>
                 <button
                   type="button"
-                  onClick={handleCopyInviteLink}
+                  onClick={handleCopyInviteMessage}
                   className="px-5 py-2.5 rounded-full bg-[#FFFDF8] hover:bg-[#FAF4EC] border border-[#E8DCCF] text-[#6D4C41] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  {copiedField === 'link' ? (
+                  {copiedField === 'message' ? (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      <span>คัดลอกลิงก์แล้ว</span>
+                      <span>คัดลอกข้อความแล้ว</span>
                     </>
                   ) : (
                     <>
-                      <Link2 className="w-3.5 h-3.5" />
-                      <span>คัดลอกลิงก์เชิญ</span>
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>คัดลอกข้อความเชิญเพื่อน</span>
                     </>
                   )}
                 </button>
               </div>
+            </div>
+
+            {/* Invite Message Preview & QR Code Save Card */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+              <div
+                className={`${
+                  data.inviteQrUrl ? 'md:col-span-2' : 'md:col-span-3'
+                } rounded-2xl bg-[#FFFDF8] border border-[#EFE6DC] p-4 sm:p-5 flex flex-col justify-between gap-3`}
+              >
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold text-[#9A8479]">
+                    ตัวอย่างข้อความเชิญเพื่อน (ใส่รหัสของคุณให้อัตโนมัติ)
+                  </p>
+                  <p className="text-xs sm:text-sm text-[#5D4037] leading-relaxed whitespace-pre-line">
+                    {formattedInviteMessage}
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleCopyInviteMessage}
+                    className="px-4 py-1.5 rounded-full bg-white hover:bg-[#FAF4EC] border border-[#E8DCCF] text-[#6D4C41] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedField === 'message' ? (
+                      <>
+                        <Check className="w-3 h-3 text-[#4B6B58]" />
+                        <span>คัดลอกข้อความแล้ว</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>คัดลอกข้อความนี้</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {data.inviteQrUrl && (
+                <div className="rounded-2xl bg-[#FFFDF8] border border-[#EFE6DC] p-4 flex flex-col items-center justify-between gap-3 text-center">
+                  <p className="text-[11px] font-bold text-[#9A8479]">
+                    คิวอาร์โค้ดสำหรับชวนเพื่อน
+                  </p>
+                  <div className="p-2 rounded-2xl bg-white border border-[#E8DCCF]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={data.inviteQrUrl}
+                      alt="คิวอาร์โค้ดเชิญเพื่อน"
+                      data-allow-save="true"
+                      className="w-36 h-36 object-contain rounded-lg"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={downloadingQr}
+                    onClick={handleDownloadQr}
+                    className="w-full py-2 px-4 rounded-full bg-[#FFF0EB] hover:bg-[#FFE2D6] border border-[#EDC2B4] text-[#8A5040] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{downloadingQr ? 'กำลังบันทึก...' : 'บันทึกรูปคิวอาร์'}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Stats Row */}
@@ -568,7 +493,7 @@ export function ReferralClient({
 
             {data.myReferredFriends.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#E8DCCF] bg-[#FFFDF9] p-6 text-center text-xs text-[#9A8479]">
-                ยังไม่มีตัวแทนใหม่ใช้รหัสเชิญของคุณ ลองคัดลอกรหัสไปชวนเพื่อน ๆ ได้เลยค่ะ
+                ยังไม่มีตัวแทนใหม่ใช้รหัสเชิญของคุณ ลองคัดลอกลิงก์สมัครไปชวนเพื่อน ๆ ได้เลยค่ะ
               </div>
             ) : (
               <div className="space-y-2">
@@ -603,7 +528,7 @@ export function ReferralClient({
       )}
 
       {/* ================================================================ */}
-      {/* TAB 3: TOP REFERRER LEADERBOARD                                  */}
+      {/* TAB 2: TOP REFERRER LEADERBOARD                                  */}
       {/* ================================================================ */}
       {tab === 'leaderboard' && (
         <div className="bg-white border border-[#E8DCCF] rounded-[2rem] p-5 sm:p-7 space-y-5">
